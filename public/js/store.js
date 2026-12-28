@@ -1,0 +1,121 @@
+// The device keeps everything locally and works offline. Changes are sent to the
+// server when it can be reached, and changes from other devices are pulled in.
+const PRE = 'pace:';
+const items = new Map();
+const watchers = new Set();
+let timer, busy = false, again = false;
+export const net = { state: 'ok' }; // ok | offline | signed-out
+
+for (let i = 0; i < localStorage.length; i++) {
+  const k = localStorage.key(i);
+  if (!k.startsWith(PRE + 'i:')) continue;
+  try { const r = JSON.parse(localStorage.getItem(k)); items.set(r.id, r); } catch { /* skip a damaged row */ }
+}
+
+export const newId = () => crypto.randomUUID().slice(0, 18).replace(/-/g, '');
+export const watch = (fn) => watchers.add(fn);
+let queued = false;
+function changed() {
+  if (queued) return;
+  queued = true;
+  queueMicrotask(() => { queued = false; watchers.forEach((f) => f()); });
+}
+
+function save(r) {
+  items.set(r.id, r);
+  try { localStorage.setItem(PRE + 'i:' + r.id, JSON.stringify(r)); } catch { net.full = true; }
+}
+
+export function all(kind) {
+  const out = [];
+  for (const r of items.values()) if (r.kind === kind && !r.deleted) out.push({ ...r.data, id: r.id });
+  return out;
+}
+export const get = (id) => { const r = items.get(id); return r && !r.deleted ? { ...r.data, id } : null; };
+export const unsent = () => [...items.values()].filter((r) => r.dirty).length;
+
+/* ---------- writing, with undo ---------- */
+let log = null;
+function write(id, kind, data, deleted = false) {
+  const old = items.get(id);
+  log?.push([id, kind, old ? { data: old.data, deleted: old.deleted } : { data: {}, deleted: true }]);
+  save({ id, kind, data, deleted, mod: Math.max(Date.now(), (old?.mod ?? 0) + 1), dirty: true });
+  changed();
+  clearTimeout(timer);
+  timer = setTimeout(sync, 500);
+  return id;
+}
+export function put(kind, data, id = newId()) { const { id: _, ...rest } = data; return write(id, kind, rest); }
+export function patch(id, set) { const r = items.get(id); if (r && !r.deleted) write(id, r.kind, { ...r.data, ...set }); }
+export function remove(id) { const r = items.get(id); if (r && !r.deleted) write(id, r.kind, r.data, true); }
+
+/** Runs fn and returns a function that puts everything back. */
+export function undoable(fn) {
+  log = [];
+  try { fn(); } finally { var steps = log; log = null; }
+  return () => { for (const [id, kind, was] of steps.reverse()) write(id, kind, was.data, was.deleted); };
+}
+
+/* ---------- server ---------- */
+export async function api(path, body) {
+  let res;
+  try {
+    res = await fetch('/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  } catch { throw Object.assign(new Error("You're offline."), { code: 'offline' }); }
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(out.error || 'Something went wrong.'), { code: out.code, status: res.status });
+  return out;
+}
+
+function setNet(s) { if (net.state !== s) { net.state = s; changed(); } }
+
+export async function sync() {
+  if (busy) { again = true; return; }
+  busy = true;
+  try {
+    const mine = [...items.values()].filter((r) => r.dirty);
+    const batch = mine.slice(0, 200);
+    const out = await api('sync', { since: Number(localStorage.getItem(PRE + 'rev')) || 0, changes: batch.map(({ id, kind, data, mod, deleted }) => ({ id, kind, data, mod, deleted })) });
+    for (const b of batch) { const r = items.get(b.id); if (r.mod === b.mod) save({ ...r, dirty: false }); }
+    let moved = false;
+    for (const c of out.changes) {
+      const r = items.get(c.id);
+      if (r && r.mod >= c.mod) continue;
+      save({ ...c, dirty: false });
+      moved = true;
+    }
+    localStorage.setItem(PRE + 'rev', out.rev);
+    setNet('ok');
+    if (moved) changed();
+    if (mine.length > batch.length) again = true;
+  } catch (e) {
+    setNet(e.code === 'signed_out' ? 'signed-out' : 'offline');
+    again = false;
+  } finally {
+    busy = false;
+    if (again) { again = false; sync(); }
+  }
+}
+
+export function forget() {
+  Object.keys(localStorage).filter((k) => k.startsWith(PRE)).forEach((k) => localStorage.removeItem(k));
+  items.clear();
+}
+
+export function startSync() {
+  addEventListener('online', sync);
+  addEventListener('focus', sync);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  setInterval(() => { if (!document.hidden) sync(); }, 30000);
+  addEventListener('storage', (e) => { // another tab of Pace on this device
+    if (!e.key?.startsWith(PRE + 'i:') || !e.newValue) return;
+    const r = JSON.parse(e.newValue);
+    if ((items.get(r.id)?.mod ?? 0) <= r.mod) { items.set(r.id, r); changed(); }
+  });
+  return sync();
+}
+
+/* ---------- settings ---------- */
+const DEFAULTS = { dayStart: 9 * 60, dayEnd: 23 * 60, weekStart: 1, nudges: true };
+export const settings = () => ({ ...DEFAULTS, ...get('settings') });
+export const setSettings = (set) => { const { id, ...s } = { ...get('settings'), ...set }; put('settings', s, 'settings'); };
