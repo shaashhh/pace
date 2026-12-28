@@ -35,7 +35,8 @@ function drawAi(box, c, editing = !c.connected) {
       h('div.row', {}, h('button', { onclick: () => drawAi(box, c, true) }, 'Change'), h('button.link.warn', { onclick: async () => { try { drawAi(box, await api('ai', { provider: 'off' })); } catch (e) { toast(e.message); } } }, 'Disconnect')));
   }
   const provider = h('select', { 'aria-label': 'AI', onchange: () => shape() }, Object.entries(PROVIDERS).map(([k, [n]]) => h('option', { value: k, selected: c.provider === k }, n)));
-  const key = h('input', { type: 'password', autocomplete: 'off', placeholder: c.connected ? 'Leave empty to keep the current key' : 'Paste the key', 'aria-label': 'API key' });
+  // Not a password box: browsers would fill it with the Pace passphrase.
+  const key = h('input.secret', { type: 'text', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', placeholder: c.connected ? 'Leave empty to keep the current key' : 'Paste the key', 'aria-label': 'API key' });
   const model = h('input', { value: c.model ?? '', autocomplete: 'off', 'aria-label': 'Model', placeholder: 'Model' }), url = h('input', { value: c.baseUrl ?? '', placeholder: 'https://api.example.com/v1', 'aria-label': 'Address' });
   const about = h('p.dim'), err = h('p.error', { hidden: true }), btn = h('button.primary', {}, 'Connect');
   const shape = () => { about.textContent = PROVIDERS[provider.value][1]; url.hidden = provider.value !== 'openai'; model.placeholder = provider.value === 'openai' ? 'Model name' : 'Model (leave empty, I pick a good one)'; };

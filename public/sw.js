@@ -1,5 +1,5 @@
 // Lets Pace open with no internet and receive nudges when it is closed.
-const CACHE = 'pace-v1';
+const CACHE = 'pace-v2';
 const SHELL = ['/', '/app.css', '/manifest.webmanifest', '/fonts/instrument-sans.woff2', '/fonts/doto.woff2', '/icons/icon.svg', '/icons/icon-192.png',
   ...['main', 'store', 'time', 'tags', 'plan', 'ui', 'parse', 'actions', 'calendar', 'event', 'talk', 'focus', 'settings', 'nudge', 'gate'].map((n) => `/js/${n}.js`)];
 

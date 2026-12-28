@@ -36,7 +36,8 @@ await p.getByRole('button', { name: 'Yes, all 2' }).click(); await p.waitForSele
 await say(p, 'buy graph sheets'); await p.locator('[data-tab=dump]').click(); await p.getByText('buy graph sheets', { exact: false }).last().waitFor(); step('dump keeps a loose thought');
 
 if (EXAMS) {
-  await p.getByLabel('Settings').click();
+  await p.getByLabel('Settings').click(); await p.getByLabel('API key').fill('abc');
+  assert.deepEqual(await p.getByLabel('API key').evaluate((e) => [e.type, getComputedStyle(e).webkitTextSecurity]), ['text', 'disc'], 'key box is hidden but is not a password box');
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Load a file' }).click()]);
   await fc.setFiles(EXAMS); await p.getByText('Loaded.').waitFor(); step('exam file loads');
 }
@@ -104,7 +105,7 @@ await m.clock.runFor(3000); await m.waitForTimeout(500);
 await p.evaluate(async () => { const s = await import('/js/store.js'); await s.sync(); (await import('/js/calendar.js')).go((await import('/js/time.js')).today(), 'week'); });
 assert.equal(await p.locator('.block', { hasText: 'Gym' }).getByText('8–9pm').count(), 0); step('a move on the phone reaches the laptop');
 await m.locator('[data-mode=month]').click(); await shot(m, '14-phone-month'); await m.locator('[data-mode=week]').click(); await shot(m, '15-phone-3day');
-await m.waitForFunction(async () => (await caches.keys()).length > 0 && Boolean(await (await caches.open('pace-v1')).match('/js/gate.js')));
+await m.waitForFunction(async () => (await caches.keys()).length > 0 && Boolean(await (await caches.open('pace-v2')).match('/js/gate.js')));
 await m.context().setOffline(true); await m.reload(); await m.waitForSelector('.app'); await m.evaluate(async () => (await import('/js/store.js')).put('dump', { text: 'offline thought', at: Date.now() }, 'offthought')); await m.context().setOffline(false);
 await m.evaluate(async () => (await import('/js/store.js')).sync()); await p.evaluate(async () => (await import('/js/store.js')).sync()); assert.equal(await p.evaluate(async () => (await import('/js/store.js')).get('offthought')?.text), 'offline thought'); step('works offline, syncs after');
 

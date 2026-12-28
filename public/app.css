@@ -39,6 +39,7 @@ button.small.primary { height: 32px; padding: 0 13px; border-radius: 16px; displ
 .round:hover { background: var(--edge); color: var(--text); }
 .round.small { width: 30px; height: 30px; }
 input:not([type=checkbox], [type=radio]), select, textarea { background: var(--night); border: 1px solid var(--edge); border-radius: 10px; padding: 9px 11px; min-width: 0; }
+.secret:not(:placeholder-shown) { -webkit-text-security: disc; }
 input::placeholder, textarea::placeholder { color: var(--faint); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--lamp); }
 input[type=checkbox], input[type=radio] { accent-color: var(--lamp); width: 17px; height: 17px; margin: 0; }
