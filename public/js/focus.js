@@ -1,9 +1,10 @@
 // The Start button. Five minutes, one tiny step, and then you really may quit.
-import { $, closeSheet, h, icon, toast } from './ui.js';
+import { $, closeSheet, embers, h, icon, toast } from './ui.js';
 import { get, patch, put, undoable } from './store.js';
 import { running } from './plan.js';
 import { length, today } from './time.js';
 import { TAGS } from './tags.js';
+import { trek } from './scene.js';
 
 const FIVE = 5 * 60000;
 let open = false, rang = null, sound, lock;
@@ -27,6 +28,7 @@ function finish(s, outcome, quiet) {
     if (outcome === 'done' && s.dumpId && get(s.dumpId)) patch(s.dumpId, { done: true });
   });
   open = false;
+  if (outcome === 'done') embers($('.focus .clock') ?? document.body);
   $('.focus')?.remove();
   lock?.release?.(); lock = null;
   if (quiet) return;
@@ -57,20 +59,20 @@ export function drawFocus() {
     el?.remove();
     if (!lock) navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
     el = h('section.focus', { 'data-phase': phase, 'aria-label': 'Focus', style: { '--c': (TAGS[s.tag] ?? TAGS.other).color } },
-      h('div.glow'),
+      h('div.glow'), trek(s.id),
       h('button.link.away', { onclick: () => { open = false; drawFocus(); } }, 'Back to calendar'),
       h('div.middle', {},
         h('p.eyebrow', {}, s.title),
         h('h1', {}, five && !s.kept ? "That's five." : s.step && !s.kept ? s.step : s.title),
         h('div.clock', { role: 'timer' }),
-        h('p.dim.note'),
+        h('p.dim.hintline'),
         five && !s.kept
           ? h('div.row', {}, h('button.primary', { onclick: () => patch(s.id, { kept: true }) }, 'Keep going'), h('button', { onclick: () => finish(s, 'stopped') }, 'Quit'), h('button', { onclick: () => finish(s, 'done') }, 'Finished it'))
           : h('div.row', {}, h('button', { class: s.kept ? 'primary' : '', onclick: () => finish(s, 'done') }, icon('check'), 'Done'), h('button', { onclick: () => finish(s, 'stopped') }, 'Stop here'))));
     document.body.append(el);
   }
   $('.clock', el).textContent = s.kept ? face(ms) : face(FIVE - ms);
-  $('.note', el).textContent = s.kept ? (ms / 60000 > s.guess ? `Past the ${length(s.guess)} you guessed. Normal. Press Done when it's done and I'll remember.` : `of the ${length(s.guess)} you guessed`)
+  $('.hintline', el).textContent = s.kept ? (ms / 60000 > s.guess ? `Past the ${length(s.guess)} you guessed. Normal. Press Done when it's done and I'll remember.` : `of the ${length(s.guess)} you guessed`)
     : five ? 'You can quit now. I meant it.' : 'Five minutes. Then you can quit.';
   el.style.setProperty('--p', s.kept ? 1 : Math.min(1, ms / FIVE));
 }

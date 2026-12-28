@@ -2,7 +2,7 @@
 // and sends an empty push. The device then fetches the text, so nothing about the
 // plan passes through Google's or Mozilla's push servers.
 import { getMeta, setMeta, Oops } from './db.js';
-import { clock, expand, addDays, diffDays } from '../public/js/time.js';
+import { clock, expand, addDays, diffDays, dow, length, ROLL } from '../public/js/time.js';
 
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const text = (o) => new TextEncoder().encode(JSON.stringify(o));
@@ -64,23 +64,36 @@ function localNow(tz, at) {
 }
 
 /** What should buzz between two minutes ago and now? Pure, so it can be tested. */
-export function due({ events, sessions, settings, date, min, at }) {
+export function due({ events = [], sessions = [], habits = [], marks = [], days = [], settings = {}, date, min, at }) {
   const out = [];
   if (settings.nudges === false) return out;
+  const on = (late) => late >= 0 && late <= 2;
   const started = new Set(sessions.map((s) => `${s.eventId}|${s.date}`));
-  for (const o of expand(events, date, addDays(date, 1))) {
-    if (o.start == null) continue;
-    const lead = o.ev.self ? 0 : o.ev.tag === 'exam' ? 120 : 15;
-    const late = min - (o.start - lead + diffDays(date, o.date) * 1440);
-    if (late < 0 || late > 2 || started.has(o.key)) continue;
-    out.push(o.ev.self
-      ? { key: `s|${o.key}|${o.start}`, kind: 'start', event: o.id, date: o.date, title: o.ev.title, body: o.ev.step || 'Five minutes. Then you can quit.' }
-      : { key: `f|${o.key}|${o.start}`, kind: 'heads-up', event: o.id, date: o.date, title: o.ev.title, body: `${clock(o.start)}. ${lead === 120 ? 'Two hours. Pack your things, eat something.' : 'Fifteen minutes.'}` });
+  const tomorrow = addDays(date, 1);
+  for (const o of expand(events, date, tomorrow)) {
+    const e = o.ev, base = { event: o.id, date: o.date, title: e.title };
+    if (started.has(o.key) || (e.alert === -1 && !e.self)) continue;
+    if (o.start == null) { // all day: a word the evening before
+      if (o.date === tomorrow && !(e.date < o.date && !e.repeat) && on(min - 1200)) out.push({ ...base, key: `a|${o.key}`, kind: 'heads-up', title: `Tomorrow: ${e.title}`, body: e.tag === 'exam' ? 'Pack your bag tonight. Then sleep.' : 'All day.' });
+      continue;
+    }
+    const late = min - (o.start + diffDays(date, o.date) * 1440);
+    if (e.self && on(late) && e.alert !== -1) out.push({ ...base, key: `s|${o.key}|${o.start}`, kind: 'start', body: e.step || 'Five minutes. Then you can quit.' });
+    const lead = e.alert ?? (e.self ? 0 : e.tag === 'exam' ? 120 : 15);
+    if (lead < 0 || (e.self && lead === 0) || !on(late + lead)) continue;
+    out.push({ ...base, key: `f|${o.key}|${o.start}`, kind: 'heads-up', body: lead === 0 ? 'Now.' : `${clock(o.start)}. In ${length(lead)}.${e.tag === 'exam' && lead === 120 ? ' Pack your things, eat something.' : ''}` });
   }
+  const felt = min < ROLL ? addDays(date, -1) : date; // 2am still belongs to yesterday
+  for (const h of habits) {
+    if (h.time == null || h.paused || !on(min - h.time) || (h.days?.length && !h.days.includes(dow(felt)))) continue;
+    if (marks.some((m) => m.habit === h.id && m.date === felt && m.n >= (h.target || 1))) continue;
+    out.push({ key: `h|${h.id}|${felt}`, kind: 'habit', habit: h.id, date: felt, title: h.name, body: h.step || 'The small version counts.' });
+  }
+  if (settings.evening !== false && on(min - (settings.eveningAt ?? 1320)) && !days.some((d) => d.id === `d-${felt}` && d.mood))
+    out.push({ key: `d|${felt}`, kind: 'day', date: felt, title: 'How was today?', body: 'One tap. Honest is fine.' });
   for (const s of sessions) {
     if (s.ended || s.kept) continue;
-    const late = (at - s.started) / 60000 - 5;
-    if (late >= 0 && late <= 2) out.push({ key: `five|${s.id}`, kind: 'five', event: s.eventId ?? null, date: s.date, title: "That's five.", body: `${s.title}. You can stop now. Or not.` });
+    if (on((at - s.started) / 60000 - 5)) out.push({ key: `five|${s.id}`, kind: 'five', event: s.eventId ?? null, date: s.date, title: "That's five.", body: `${s.title}. You can stop now. Or not.` });
   }
   return out;
 }
@@ -88,13 +101,13 @@ export function due({ events, sessions, settings, date, min, at }) {
 export async function tick(d, at = Date.now()) {
   if (!(await d.prepare('SELECT 1 FROM subs LIMIT 1').first())) return 0;
   const { results } = await d.prepare(
-    "SELECT id, kind, data FROM items WHERE deleted = 0 AND (kind IN ('event', 'settings') OR (kind = 'session' AND mod > ?))").bind(at - 2 * 86400000).all();
+    "SELECT id, kind, data FROM items WHERE deleted = 0 AND (kind IN ('event', 'settings', 'habit') OR (kind IN ('session', 'mark', 'day') AND mod > ?))").bind(at - 2 * 86400000).all();
   const of = (kind) => results.filter((r) => r.kind === kind).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
   const settings = of('settings')[0] ?? {};
   let now;
   try { now = localNow(settings.tz || 'Asia/Kolkata', at); } catch { now = localNow('Asia/Kolkata', at); }
   let fresh = 0;
-  for (const n of due({ events: of('event'), sessions: of('session'), settings, ...now, at })) if (await addNudge(d, n.key, n)) fresh++;
+  for (const n of due({ events: of('event'), sessions: of('session'), habits: of('habit'), marks: of('mark'), days: of('day'), settings, ...now, at })) if (await addNudge(d, n.key, n)) fresh++;
   if (fresh) await sendAll(d);
   if (now.min === 240) await d.prepare('DELETE FROM nudges WHERE at < ?').bind(at - 3 * 86400000).run();
   return fresh;

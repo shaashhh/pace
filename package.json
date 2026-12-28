@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "stamp": "node stamp.mjs",
     "dev": "wrangler dev --test-scheduled",
     "deploy": "wrangler deploy",
     "test": "node --test test/unit.test.js",

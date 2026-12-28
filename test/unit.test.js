@@ -99,7 +99,62 @@ test('nudges: at the start for your own blocks, early for exams, once each', asy
 
 test('picks the newest free Gemini model, with a spare', async () => {
   const { pickGemini, readJson } = await import('../src/ai.js');
-  assert.deepEqual(pickGemini(['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.8-flash-tts', 'gemini-3.5-flash-lite', 'gemini-3.8-pro']), ['gemini-3.8-flash', 'gemini-3.5-flash-lite']);
+  assert.deepEqual(pickGemini(['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.8-flash-tts', 'gemini-3.5-flash-lite', 'gemini-3.8-pro']), ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash']);
   assert.deepEqual(readJson('Sure!\n```json\n{"reply":"a"}\n```'), { reply: 'a' });
   assert.equal(readJson('no'), null);
+});
+
+test('the sentence that went wrong in real life', () => {
+  const [gym, din, buy, sleep] = read('gym 7-8pm every mon wed fri till end of jan, dinner with friends saturday 8pm, buy graph sheets\nsleep 1am to 9am every day this week');
+  assert.deepEqual([gym.title, gym.start, gym.dur, gym.repeat.days, gym.repeat.until], ['Gym', 1140, 60, [1, 3, 5], '2027-01-31']);
+  assert.deepEqual([din.title, din.date, din.start], ['Dinner with friends', '2027-01-02', 1200]);
+  assert.equal(buy.item.text, 'Buy graph sheets');
+  assert.deepEqual([sleep.title, sleep.start, sleep.dur, sleep.repeat.until], ['Sleep', 60, 480, '2027-01-03']);
+  assert.deepEqual(read('gym every mon, wed and fri 7am, dinner saturday 8pm').map((e) => e.title), ['Gym', 'Dinner']);
+  assert.equal(read('meet Sam, the designer, friday 5pm').length, 1);
+  assert.equal(read('today was pretty good')[0].mood, 'good');
+  assert.equal(read('habit: read 10 pages')[0].habit.name, 'Read 10 pages');
+});
+
+test('habits, priorities and notes from the assistant', () => {
+  const known = { events: new Map(), dump: new Set(), habits: new Set(['h1']), nodes: new Set(['n1']), notes: new Set() };
+  const r = checkActions([
+    { type: 'add_node', ref: 'cg', title: 'CGPA', weight: 9 }, { type: 'link', a: 'cg', b: 'n1' }, { type: 'link', a: 'cg', b: 'zz' },
+    { type: 'tick_habit', id: 'h1', date: t }, { type: 'tick_habit', id: 'h2', date: t }, { type: 'set_day', date: t, mood: 'purple' },
+    { type: 'add_habit', name: 'Read', days: ['mon', 'Tuesday'], time: '21:00', target: 10, unit: 'pages' }, { type: 'add_note', title: 'Bag', items: ['pen', { t: 'calculator' }] },
+  ], known);
+  assert.equal(r.problems.length, 3);
+  assert.equal(r.actions[0].node.weight, 5);
+  assert.deepEqual(r.actions[3].habit, { name: 'Read', days: [1, 2], time: 1260, target: 10, unit: 'pages', step: '', tag: 'study' });
+  assert.equal(r.actions[4].note.items.length, 2);
+});
+
+test('nudges: custom warnings, all-day events, habits, the evening question', async () => {
+  const { due } = await import('../src/push.js');
+  const base = { date: t, at: 1e12, settings: {} }, kinds = (x) => due({ ...base, ...x }).map((n) => n.key.slice(0, 1) + ':' + (n.event ?? n.habit ?? ''));
+  assert.deepEqual(kinds({ events: [{ id: 'a', title: 'A', date: '2026-12-29', start: 600, dur: 60, alert: 1440 }], min: 600 }), ['f:a']);
+  assert.deepEqual(kinds({ events: [{ id: 'a', title: 'A', date: t, start: 600, dur: 60, alert: -1 }], min: 585 }), []);
+  assert.deepEqual(kinds({ events: [{ id: 'a', title: 'A', date: '2026-12-29', start: null, days: 1 }], min: 1200 }), ['a:a']);
+  const habits = [{ id: 'h', name: 'Read', days: [1], time: 60 }];
+  assert.deepEqual(kinds({ habits, min: 60 }), []); // 1am Monday is still Sunday
+  assert.deepEqual(kinds({ habits, date: '2026-12-29', min: 60 }), ['h:h']);
+  assert.deepEqual(kinds({ habits, date: '2026-12-29', min: 60, marks: [{ habit: 'h', date: t, n: 1 }] }), []);
+  assert.deepEqual(kinds({ min: 1320 }), ['d:']);
+  assert.deepEqual(kinds({ min: 1320, days: [{ id: `d-${t}`, mood: 'ok' }] }), []);
+});
+
+test('a slow or broken model does not hold things up', async () => {
+  const { firstOf } = await import('../src/ai.js');
+  const wait = (ms, v, fail) => new Promise((ok, no) => setTimeout(() => (fail ? no(Object.assign(new Error(v), { code: v })) : ok(v)), ms));
+  assert.equal(await firstOf(['slow', 'quick'], (m) => (m === 'slow' ? wait(400, 'slow') : wait(10, 'quick')), 30), 'quick');
+  assert.equal(await firstOf(['a', 'b'], (m) => (m === 'a' ? wait(5, 'ai_down', true) : wait(5, 'b')), 5000), 'b');
+  await assert.rejects(firstOf(['a', 'b'], (m) => wait(5, m === 'a' ? 'ai_limit' : 'ai_down', true), 5000), { code: 'ai_limit' });
+  await assert.rejects(firstOf(['a', 'b'], () => wait(5, 'ai_key', true), 5000), { code: 'ai_key' });
+});
+
+test('the app is stamped and lists every file (run `npm run stamp` if this fails)', async () => {
+  const { fingerprint, stamped } = await import('../stamp.mjs'), fs = await import('node:fs');
+  const sw = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+  for (const f of fs.readdirSync(new URL('../public/js/', import.meta.url))) assert.ok(sw.includes(`'${f.replace('.js', '')}'`), `${f} is missing from SHELL`);
+  assert.equal(stamped(), fingerprint());
 });

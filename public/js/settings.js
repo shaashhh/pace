@@ -2,6 +2,7 @@ import { closeSheet, h, icon, sheet, toast } from './ui.js';
 import { all, api, forget, put, setSettings, settings, sync, unsent } from './store.js';
 import { toHHMM, toMin, today } from './time.js';
 import { setAi } from './talk.js';
+import { KINDS } from './tags.js';
 
 const PROVIDERS = {
   gemini: ['Google Gemini', 'Free. Get a key at aistudio.google.com, "Get API key". Google may use free-tier messages to improve its products.'],
@@ -20,6 +21,9 @@ export async function openSettings() {
     section('Assistant', ai),
     section('Nudges on this device', push),
     section('Your usable hours', h('p.dim', {}, 'When I pick a time for you, I stay inside these.'), h('div.line', {}, time('dayStart'), h('span.dim', {}, 'to'), time('dayEnd'))),
+    section('Evening question', h('p.dim', {}, 'A nudge to colour the day, unless you already have.'), h('div.line', {}, h('label.check', {}, h('input', { type: 'checkbox', checked: s.evening !== false, onchange: (e) => setSettings({ evening: e.target.checked }) }), 'Ask me at'),
+      h('input', { type: 'time', value: toHHMM(s.eveningAt ?? 1320), 'aria-label': 'Evening question at', onchange: (e) => { const v = toMin(e.target.value); if (v != null) setSettings({ eveningAt: v }); } }))),
+    section('Year wall', h('label.check', {}, h('input', { type: 'checkbox', checked: Boolean(s.redDays), onchange: (e) => setSettings({ redDays: e.target.checked, from: s.from ?? today() }) }), 'Turn days I forget to mark red'), h('p.dim', {}, 'From the day you switch it on. Off, they stay dark.')),
     section('Week starts on', h('select', { 'aria-label': 'Week starts on', onchange: (e) => setSettings({ weekStart: +e.target.value }) }, [[1, 'Monday'], [0, 'Sunday']].map(([v, t]) => h('option', { value: String(v), selected: s.weekStart === v }, t)))),
     section('Backup', h('p.dim', {}, 'A file with everything in it. Loading one adds to what you have.'),
       h('div.row', {}, h('button', { onclick: save }, 'Save a file'), h('button', { onclick: load }, 'Load a file'))),
@@ -71,7 +75,6 @@ async function drawPush(box) {
   } }, 'Turn on')));
 }
 
-const KINDS = ['event', 'dump', 'session', 'msg', 'settings'];
 function save() {
   const items = KINDS.flatMap((kind) => all(kind).map(({ id, ...data }) => ({ kind, id, data })));
   const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ pace: 1, items }, null, 1)], { type: 'application/json' })), download: `pace-${today()}.json` });

@@ -1,10 +1,11 @@
-import { $, h, narrow, toast } from './ui.js';
+import { $, fill, h, narrow, toast } from './ui.js';
 import { events, isNow, isPast, sessionFor } from './plan.js';
 import { patch, put, settings, undoable } from './store.js';
 import { addDays, addMonths, clock, dayLabel, DAY_NAMES, diffDays, dow, expand, MONTHS, nowMin, parts, span, today, weekStartOf } from './time.js';
 import { TAGS } from './tags.js';
 import { openEvent, editEvent } from './event.js';
 import { ghosts } from './talk.js';
+import { nav, openWindow } from './nav.js';
 
 export const view = {
   mode: localStorage.getItem('pace-view') || (narrow() ? 'day' : 'week'),
@@ -16,6 +17,7 @@ export const isDragging = () => dragging;
 export function go(date, mode) {
   if (mode) { view.mode = mode; localStorage.setItem('pace-view', mode); }
   view.date = date;
+  if (nav.at !== 'calendar') openWindow('calendar');
   drawCalendar(true);
 }
 export function step(n) {
@@ -56,7 +58,7 @@ export function drawCalendar(jump = false) {
     .filter((o) => !g.gone(o));
   view.mode === 'month' ? month(root, days, list) : grid(root, days, list, jump);
   const [m, y] = title();
-  $('#title').replaceChildren(h('strong', {}, m), ' ', h('span', {}, String(y)));
+  fill($('#title'), h('strong', {}, m), ' ', h('span', {}, String(y)));
   document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === view.mode));
 }
 
@@ -66,7 +68,7 @@ function month(root, days, list) {
   const room = Math.max(1, Math.floor(((root.clientHeight - 30) / rows - 34) / 21));
   root.className = 'month';
   scrolledFor = null;
-  root.replaceChildren(
+  fill(root, 
     h('div.heads', {}, days.slice(0, 7).map((d) => h('div', {}, DAY_NAMES[dow(d)].slice(0, narrow() ? 1 : 3)))),
     h('div.cells', { style: { gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` } }, days.map((d) => {
       const here = list.filter((o) => o.date === d), more = here.length > room ? here.length - room + 1 : 0;
@@ -121,7 +123,7 @@ function grid(root, days, list, jump) {
           style: { ...color(o.ev), top: (top / 60) * hour + 'px', height: px - 2 + 'px', left: `${(col / cols) * 100}%`, width: `calc(${100 / cols}% - 3px)` },
           onpointerdown: o.ghost ? null : (e) => grab(e, o, days),
           onkeydown: (e) => { if (e.key === 'Enter' && !o.ghost) openEvent(o); },
-        }, h('b', {}, o.ev.title), h('small', {}, span(o.start, o.dur)), !o.ghost && !cut && h('span.pull'));
+        }, isNow(o) && !tail && h('span.through', { style: { height: `${Math.min(100, ((now - o.start) / o.dur) * 100)}%` } }), h('b', {}, o.ev.title), h('small', {}, span(o.start, o.dur)), !o.ghost && !cut && h('span.pull'));
       }));
   });
 
@@ -130,7 +132,7 @@ function grid(root, days, list, jump) {
     h('div.cols', { onpointerdown: (e) => { if (e.target.classList.contains('col') || e.target.classList.contains('shade')) stamp(e); } }, columns,
       days.includes(t) && h('div.lamp', { style: { top: (now / 60) * hour + 'px', '--x': (days.indexOf(t) + 0.5) / days.length } }, h('i'))));
 
-  root.replaceChildren(
+  fill(root, 
     h('div.heads', {}, h('span'), days.map((d) => h('button', { class: d === t ? 'today' : d < t ? 'gone' : '', onclick: () => go(d, 'day') },
       h('small', {}, DAY_NAMES[dow(d)].slice(0, 3)), h('b', {}, String(parts(d).d))))),
     allDay.length ? h('div.allday', {}, h('span', {}, 'all day'), days.map((d) => h('div', {}, allDay.filter((o) => o.date === d).map((o) =>
@@ -139,7 +141,7 @@ function grid(root, days, list, jump) {
 
   const spot = view.mode + days[0];
   if (keep != null && !jump) body.scrollTop = keep;
-  else if (scrolledFor !== spot || jump) {
+  else if (scrolledFor !== spot || jump || keep == null) {
     const gh = list.filter((o) => o.ghost && o.start != null).map((o) => o.start);
     const at = gh.length ? Math.min(...gh) : days.includes(t) ? now : Math.min(540, ...list.filter((o) => o.start != null && days.includes(o.date)).map((o) => o.start));
     body.scrollTop = Math.max(0, (at / 60 - 1.6) * hour);

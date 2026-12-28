@@ -1,8 +1,9 @@
 // Every device keeps a full copy and sends only what changed. If two devices edit
 // the same thing, the later edit wins.
 import { Oops } from './db.js';
+import { KINDS as LIST } from '../public/js/tags.js';
 
-const KINDS = new Set(['event', 'dump', 'session', 'msg', 'settings']);
+const KINDS = new Set(LIST);
 
 export async function sync(d, body) {
   const since = Math.max(0, Number(body.since) || 0);

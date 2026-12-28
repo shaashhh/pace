@@ -1,7 +1,7 @@
 // The thinking parts: what is on now, how long things really take, exam run-ups.
-import { all, settings } from './store.js';
-import { addDays, clock, diffDays, expand, freeSlots, length, nowMin, today } from './time.js';
-import { TAGS } from './tags.js';
+import { all, get, put, settings } from './store.js';
+import { addDays, clock, DAY_NAMES, diffDays, dow, expand, feltDay, freeSlots, length, nowMin, today } from './time.js';
+import { MOODS, TAGS } from './tags.js';
 
 export const events = () => all('event');
 export const running = () => all('session').filter((s) => !s.ended).sort((a, b) => b.started - a.started)[0] ?? null;
@@ -87,6 +87,64 @@ export function runUp(o) {
   return made.sort((a, b) => (a.date < b.date ? -1 : 1)).map(({ id, ...event }) => ({ type: 'add_event', event }));
 }
 
+/* ---------- habits ---------- */
+export const habits = () => all('habit').filter((h) => !h.gone).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+export const markId = (habit, date) => `m-${habit}-${date}`;
+export const count = (h, date) => get(markId(h.id, date))?.n ?? 0;
+export const isDone = (h, date) => count(h, date) >= (h.target || 1);
+export const isOn = (h, date) => !h.days?.length || h.days.includes(dow(date));
+export function setMark(h, date, n) { put('mark', { habit: h.id, date, n: Math.max(0, n) }, markId(h.id, date)); }
+
+/** Days in a row. One miss is a slip and the streak lives; two in a row end it. */
+export function streak(h, from = feltDay()) {
+  let n = 0, slips = 0, missed = 0, d = from;
+  if (!isDone(h, d)) d = addDays(d, -1); // today isn't over
+  for (let i = 0; i < 800; i++, d = addDays(d, -1)) {
+    if (!isOn(h, d)) continue;
+    if (isDone(h, d)) { n++; slips += missed; missed = 0; } else if (++missed > 1) break;
+  }
+  return { n, slips };
+}
+/** First day a habit counts from. */
+export function since(h) {
+  const made = today(new Date(h.at ?? Date.now()));
+  return all('mark').reduce((d, m) => (m.habit === h.id && m.n > 0 && m.date < d ? m.date : d), made);
+}
+/** Share of what was due that got done, day by day. null when nothing was due. */
+export function habitDays(list, days) {
+  const from = new Map(list.map((h) => [h.id, since(h)])), end = feltDay();
+  return Array.from({ length: days }, (_, i) => addDays(end, i - days + 1)).map((date) => {
+    const due = list.filter((h) => isOn(h, date) && date >= from.get(h.id)), done = due.filter((h) => isDone(h, date)).length;
+    if (date === end && done < due.length) return { date, due: done, done, share: null }; // today isn't over, so nothing is missed yet
+    return { date, due: due.length, done, share: due.length ? done / due.length : null };
+  });
+}
+
+/* ---------- days ---------- */
+export const dayId = (date) => `d-${date}`;
+export const dayOf = (date) => get(dayId(date));
+export function setDay(date, set) {
+  const { id, ...old } = dayOf(date) ?? {};
+  put('day', { mood: null, note: '', ...old, date, ...set }, dayId(date));
+}
+
+/* ---------- something to say ---------- */
+export function voice() {
+  const t = today(), m = nowMin(), list = habits().filter((h) => isOn(h, feltDay()));
+  const exam = events().filter((e) => e.tag === 'exam' && (e.date > t || (e.date === t && (e.start ?? 0) > m))).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+  const left = exam ? diffDays(t, exam.date) : null, name = exam?.title.split(/,| and /)[0];
+  const pick = (a) => a[(dow(t) + Math.floor(m / 180)) % a.length];
+  if (running()) return pick(["Walking.", 'One foot. Then the other.', "You're doing it. Don't look up."]);
+  if (m < 300) return pick(["It's late. Nothing good is on there.", 'Tomorrow starts when you put the phone down.', 'Sleep is also progress.']);
+  if (left === 0) return `${name}. Today. You know more than you think.`;
+  if (left === 1) return `${name} tomorrow. Short pass, then sleep.`;
+  if (list.length && list.every((h) => isDone(h, feltDay()))) return pick(['Everything ticked. Stop there.', 'All done. Suspicious, but good.']);
+  if (left != null && left <= 14) return pick([`${left} days to ${name}.`, `${name} in ${left} days. Forty minutes today is plenty.`, `${left} days. Panic is not due yet.`]);
+  if (m < 720) return pick(['Start small. Smaller than that.', 'The day is empty enough to shape.', 'One block before the phone.']);
+  if (m < 1080) return pick(['There is still a lot of day.', 'Five minutes. Then you can quit.', 'Whatever happened this morning is over.']);
+  return pick(['One more small thing, or none.', 'Good enough is a real place.', 'Put tomorrow down so you can stop holding it.']);
+}
+
 /** What the assistant is told about the plan. */
 export function context() {
   const t = today(), s = settings(), end = addDays(t, 28);
@@ -96,8 +154,14 @@ export function context() {
   };
   const list = expand(events(), addDays(t, -2), end);
   const far = events().filter((e) => !e.repeat && e.date > end && e.date <= addDays(t, 200)).map((ev) => ({ id: ev.id, date: ev.date, start: ev.start, dur: ev.dur, ev }));
-  const run = running();
+  const run = running(), felt = feltDay(), nodes = all('node'), links = all('link');
+  const week = Array.from({ length: 7 }, (_, i) => addDays(felt, i - 6));
   return {
+    felt,
+    habits: habits().map((h) => `${h.id} | ${h.name} | ${h.days?.length ? h.days.map((d) => DAY_NAMES[d].slice(0, 3)).join(' ') : 'every day'}${h.target > 1 ? `, ${h.target} ${h.unit || 'times'}` : ''} | streak ${streak(h).n}, last 7 days ${week.filter((d) => isDone(h, d)).length} done, today ${count(h, felt)}/${h.target || 1}`).join('\n'),
+    moods: Array.from({ length: 21 }, (_, i) => dayOf(addDays(felt, -i))).filter((d) => d?.mood).map((d) => `${d.date} ${MOODS[d.mood].name}${d.note ? ` (${d.note})` : ''}`).join('; '),
+    priorities: nodes.map((n) => `${n.id} | ${n.title}${n.done ? ' (done)' : ''} | ${n.weight} | ${links.filter((l) => l.a === n.id || l.b === n.id).map((l) => (l.a === n.id ? l.b : l.a)).join(' ')}`).join('\n'),
+    notes: all('note').map((n) => `${n.id} | ${n.title} | ${[n.body, ...(n.items ?? []).map((i) => `${i.done ? '[x]' : '[ ]'} ${i.t}`)].join(' ').slice(0, 160).replace(/\n/g, ' ')}`).join('\n'),
     today: t, time: `${String(Math.floor(nowMin() / 60)).padStart(2, '0')}:${String(nowMin() % 60).padStart(2, '0')}`,
     hours: `${clock(s.dayStart)} to ${clock(s.dayEnd)}`,
     truth: Object.entries(truth()).map(([k, f]) => `${TAGS[k]?.name ?? k} takes ${f.toFixed(1)}x their guess`).join('; '),

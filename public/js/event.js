@@ -93,10 +93,13 @@ export function editEvent(o) {
     step: h('input', { value: e.step ?? '', placeholder: 'Something under two minutes', maxLength: 200 }),
     notes: h('textarea', { rows: 2, maxLength: 2000 }),
     repeat: h('select', { 'aria-label': 'Repeat' }, [['', "Doesn't repeat"], ['daily', 'Every day'], ['weekly', 'Every week'], ['2', 'Every 2 weeks'], ['monthly', 'Every month'], ['yearly', 'Every year']].map(([v, t]) => h('option', { value: v }, t))),
+    alert: h('select', { 'aria-label': 'Nudge' }, [['', 'Usual nudge'], ['0', 'When it starts'], ['10', '10 min before'], ['30', '30 min before'], ['60', '1 hour before'], ['120', '2 hours before'], ['1440', 'A day before'], ['-1', 'No nudge']].map(([v, t]) => h('option', { value: v }, t))),
     until: h('input', { type: 'date', value: e.repeat?.until ?? '', 'aria-label': 'Repeat until' }),
   };
   f.notes.value = e.notes ?? '';
   f.repeat.value = !e.repeat ? '' : e.repeat.freq === 'weekly' && e.repeat.interval === 2 ? '2' : e.repeat.freq;
+  if (e.alert != null && ![...f.alert.options].some((o) => o.value === String(e.alert))) f.alert.append(h('option', { value: String(e.alert) }, `${length(e.alert)} before`));
+  f.alert.value = e.alert == null ? '' : String(e.alert);
   const days = new Set(e.repeat?.days ?? [dow(e.date)]);
   const wdays = h('div.wdays', {}, [1, 2, 3, 4, 5, 6, 0].map((d) => h('button', { type: 'button', 'aria-pressed': String(days.has(d)), 'aria-label': DAY_NAMES[d],
     onclick: (ev) => { days.has(d) ? days.size > 1 && days.delete(d) : days.add(d); ev.currentTarget.setAttribute('aria-pressed', days.has(d)); } }, DAY_NAMES[d][0])));
@@ -126,7 +129,7 @@ export function editEvent(o) {
     h('header', {}, h('p.eyebrow', {}, old ? 'Edit' : 'New block'), h('button.round', { type: 'button', 'aria-label': 'Close', onclick: closeSheet }, icon('close'))),
     f.title, tags,
     h('div.line', {}, f.date, times, h('label.check', {}, f.all, 'All day')),
-    h('div.line', {}, f.repeat, wdays, until), which,
+    h('div.line', {}, f.repeat, f.alert, wdays, until), which,
     h('label.check', {}, f.self, "I have to start this myself"), stepRow,
     h('label.field', {}, h('span', {}, 'Notes'), f.notes), warn,
     h('div.row.end', {}, h('button', { type: 'button', onclick: closeSheet }, 'Cancel'), h('button.primary', {}, 'Save')));
@@ -146,7 +149,7 @@ export function editEvent(o) {
       if (f.until.value) repeat.until = f.until.value;
     }
     const one = which && $('input:checked', which).value === 'one';
-    const set = { title, tag, date, start, dur: all ? 0 : ((end - start + 1440) % 1440) || 1440, days: all ? e.days || 1 : 1, self: f.self.checked, step: f.step.value.trim(), notes: f.notes.value.trim() };
+    const set = { title, tag, date, start, dur: all ? 0 : ((end - start + 1440) % 1440) || 1440, days: all ? e.days || 1 : 1, self: f.self.checked, step: f.step.value.trim(), notes: f.notes.value.trim(), alert: f.alert.value === '' ? null : +f.alert.value };
     if (old?.repeat && !one) { // keep the series where it began, shifted by however far this day was dragged
       first = addDays(old.date, diffDays(o.date, date));
       if (repeat?.freq === 'weekly' && date !== o.date && old.repeat.days?.length === 1 && days.size === 1) repeat.days = [dow(date)];

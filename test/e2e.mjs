@@ -29,14 +29,14 @@ await p.waitForSelector('.gate'); await shot(p, '01-gate');
 await p.getByLabel('Passphrase', { exact: true }).fill('correct horse'); await p.getByLabel('Passphrase again').fill('correct horse'); await p.keyboard.press('Enter');
 await p.waitForSelector('.app'); step('claimed with a passphrase');
 
-const say = async (pg, t) => { await pg.locator('#say').fill(t); await pg.locator('#say').press('Enter'); };
+const say = async (pg, t) => { if (!(await pg.locator('#say').isVisible())) await pg.locator('.fab').click(); await pg.locator('#say').fill(t); await pg.locator('#say').press('Enter'); };
 await say(p, 'have yoga from 4-5pm every tuesday this month, team meet at 8 pm tomorrow');
 await p.waitForSelector('.offer.pending'); assert.equal(await p.locator('.offer.pending .item').count(), 2);
 await p.getByRole('button', { name: 'Yes, all 2' }).click(); await p.waitForSelector('.toast'); step('plain sentences work with no AI');
-await say(p, 'buy graph sheets'); await p.locator('[data-tab=dump]').click(); await p.getByText('buy graph sheets', { exact: false }).last().waitFor(); step('dump keeps a loose thought');
+await say(p, 'buy graph sheets'); await p.locator('[data-window=notes]').click(); await p.locator('.dumpcol .item', { hasText: 'Buy graph sheets' }).waitFor(); await p.locator('[data-window=calendar]').click(); step('dump keeps a loose thought');
 
 if (EXAMS) {
-  await p.getByLabel('Settings').click(); await p.getByLabel('API key').fill('abc');
+  await p.getByRole('button', { name: 'Settings' }).first().click(); await p.getByLabel('API key').fill('abc');
   assert.deepEqual(await p.getByLabel('API key').evaluate((e) => [e.type, getComputedStyle(e).webkitTextSecurity]), ['text', 'disc'], 'key box is hidden but is not a password box');
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Load a file' }).click()]);
   await fc.setFiles(EXAMS); await p.getByText('Loaded.').waitFor(); step('exam file loads');
@@ -68,14 +68,14 @@ await p.locator('.block', { hasText: /^Lab11/ }).click(); await p.getByRole('but
 assert.equal(await p.locator('.block', { hasText: 'Lab' }).count(), 0); await p.keyboard.press('t'); step('repeats: just this one, this and later');
 
 // focus
-await p.locator('#now .primary').click(); await p.waitForSelector('.focus'); await p.clock.runFor(61000);
+await p.locator('.words .primary').click(); await p.waitForSelector('.focus'); await p.clock.runFor(61000);
 assert.match(await p.locator('.clock').textContent(), /^[34]:\d\d$/); await shot(p, '03-focus');
 await p.clock.runFor(240000); await p.getByText("That's five.").waitFor(); await shot(p, '04-five'); await p.getByRole('button', { name: 'Keep going' }).click();
 await p.clock.runFor(300000); await p.getByRole('button', { name: 'Done' }).click(); await p.getByText(/Done in 1\d min/).waitFor(); step('start, five minutes, keep going, done');
 
 // a real assistant, via the stand-in
 execFileSync('npx', ['wrangler', 'd1', 'execute', 'pace-db', '--local', '--command', `INSERT OR REPLACE INTO meta (k,v) VALUES ('ai','{"provider":"openai","model":"m","baseUrl":"http://localhost:9999","key":"sk-test1234"}')`], { stdio: 'pipe' });
-await p.reload(); await p.waitForSelector('.app'); await p.waitForFunction(() => localStorage.getItem('pace-ai') === '1'); await p.locator('[data-tab=talk]').click();
+await p.reload(); await p.waitForSelector('.app'); await p.waitForFunction(() => localStorage.getItem('pace-ai') === '1');
 let n = 0;
 reply = (body) => { // first answer has a bad date, second is fixed
   if (n++ === 0) return { reply: 'x', actions: [{ type: 'add_event', title: 'Study solid mechanics', date: '2027-02-31' }] };
@@ -92,20 +92,20 @@ if (EXAMS) { // exam run-up
   await p.evaluate(async () => (await import('/js/calendar.js')).go('2027-01-19', 'week')); await p.locator('.block', { hasText: 'Solid Mechanics' }).last().click();
   await shot(p, '06-exam'); await p.getByRole('button', { name: 'Plan the run-up' }).click(); await p.waitForSelector('.offer.pending'); await shot(p, '07-runup'); await p.locator('.offer.pending .primary').click(); step('exam run-up planned');
 }
-await p.keyboard.press('Escape'); await p.evaluate(async () => (await import('/js/calendar.js')).go((await import('/js/time.js')).today(), 'week')); await p.clock.runFor(10000); await shot(p, '08-week');
+await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.evaluate(async () => (await import('/js/calendar.js')).go((await import('/js/time.js')).today(), 'week')); await p.clock.runFor(10000); await shot(p, '08-week');
 await p.evaluate(async () => (await import('/js/calendar.js')).go('2027-01-15', 'month')); await shot(p, '09-month');
 
 // the phone: same data, wrong passphrase refused, edits travel, offline works
 const m = await device({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await m.getByLabel('Passphrase').fill('wrong one here'); await m.keyboard.press('Enter'); await m.getByText('Wrong passphrase.').waitFor();
 await m.getByLabel('Passphrase').fill('correct horse'); await m.keyboard.press('Enter'); await m.waitForSelector('.app'); await m.locator('.block', { hasText: 'Gym' }).waitFor(); step('phone sees the same plan'); await shot(m, '10-phone-day');
-await m.locator('.pill').click(); await m.waitForTimeout(400); await shot(m, '11-phone-talk'); await m.getByRole('button', { name: 'Close' }).click();
+await m.locator('.fab').click(); await m.waitForTimeout(400); await shot(m, '11-phone-talk'); await m.locator('.talk').getByRole('button', { name: 'Close' }).click();
 await m.locator('.block', { hasText: 'Gym' }).tap(); await m.waitForTimeout(400); await shot(m, '12-phone-event'); await m.getByRole('button', { name: 'Move it' }).click(); await m.waitForTimeout(400); await shot(m, '13-phone-move'); await m.locator('.slots button').first().click();
 await m.clock.runFor(3000); await m.waitForTimeout(500);
 await p.evaluate(async () => { const s = await import('/js/store.js'); await s.sync(); (await import('/js/calendar.js')).go((await import('/js/time.js')).today(), 'week'); });
 assert.equal(await p.locator('.block', { hasText: 'Gym' }).getByText('8–9pm').count(), 0); step('a move on the phone reaches the laptop');
 await m.locator('[data-mode=month]').click(); await shot(m, '14-phone-month'); await m.locator('[data-mode=week]').click(); await shot(m, '15-phone-3day');
-await m.waitForFunction(async () => (await caches.keys()).length > 0 && Boolean(await (await caches.open('pace-v2')).match('/js/gate.js')));
+await m.waitForFunction(async () => Boolean(await caches.match('/js/year.js')));
 await m.context().setOffline(true); await m.reload(); await m.waitForSelector('.app'); await m.evaluate(async () => (await import('/js/store.js')).put('dump', { text: 'offline thought', at: Date.now() }, 'offthought')); await m.context().setOffline(false);
 await m.evaluate(async () => (await import('/js/store.js')).sync()); await p.evaluate(async () => (await import('/js/store.js')).sync()); assert.equal(await p.evaluate(async () => (await import('/js/store.js')).get('offthought')?.text), 'offline thought'); step('works offline, syncs after');
 

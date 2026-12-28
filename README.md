@@ -1,7 +1,8 @@
 # Pace
 
-A quiet planner for one person. Calendar, a chat that turns messy sentences into
-blocks, a dump list, and a Start button that asks for five minutes.
+A quiet planner for one person: calendar, habits, a map of priorities, a wall of day
+colours, notes and lists, insights, reminders, a chat that turns messy sentences into
+all of those, and a Start button that asks for five minutes.
 
 Runs for free on Cloudflare. Your data sits in your own Cloudflare database, and
 each device keeps a copy so it works offline.
@@ -16,7 +17,7 @@ each device keeps a copy so it works offline.
    **straight away** and set your passphrase: the first person to open it owns it.
    There is no reset, so write the passphrase down.
 
-Every later push to `main` updates the app.
+Every later push to `main` updates the app. Open copies reload themselves.
 
 ## Connect an AI (optional)
 

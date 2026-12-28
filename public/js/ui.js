@@ -15,8 +15,20 @@ export function h(tag, props = {}, ...kids) {
   el.append(...kids.flat(9).filter((x) => x != null && x !== false));
   return el;
 }
+/** Replaces what is inside el. Lists are fine and empty values are skipped. */
+export const fill = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter((x) => x != null && x !== false && x !== ''));
 const NS = 'http://www.w3.org/2000/svg';
+export function svg(tag, props = {}, ...kids) {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(props)) if (v != null) k === 'style' ? Object.entries(v).forEach(([a, b]) => el.style.setProperty(a, b)) : k.startsWith('on') ? el.addEventListener(k.slice(2), v) : el.setAttribute(k, v);
+  el.append(...kids.flat(9).filter((x) => x != null && x !== false));
+  return el;
+}
+export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const PATHS = {
+  habits: 'M12 21a9 9 0 100-18 9 9 0 000 18zM8 12.3l2.8 2.8L16 9.6', graph: 'M12 7.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM5 20.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM19 18.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM10.8 7.2L6.2 15.8M13.3 7l4.2 7M7.5 17.6l9-1.2',
+  year: 'M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4z', notes: 'M6 3.5h12v17H6zM9 8h6M9 12h6M9 16h3', insights: 'M4 19V5M4 19h16M7.5 15l4-5 3 2.5L20 6', talk: 'M4 5h16v11H10l-4 3.5V16H4z',
+  fold: 'M6 14l6-6 6 6', pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7',
   left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', close: 'M6 6l12 12M18 6L6 18', up: 'M12 19V5M6 11l6-6 6 6',
   play: 'M8 5.5v13l10.5-6.5z', check: 'M5 12.5l4.5 4.5L19 7.5', plus: 'M12 5v14M5 12h14', repeat: 'M4 11V9a3 3 0 013-3h12m-3-3l3 3-3 3M20 13v2a3 3 0 01-3 3H5m3 3l-3-3 3-3',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', calendar: 'M5 6h14v13H5zM5 10.5h14M9 4v3M15 4v3', trash: 'M5 7h14M10 7V4.5h4V7M7 7l1 12h8l1-12',
@@ -53,3 +65,14 @@ export function sheet(content, { label, wide, onclose } = {}) {
 }
 export const closeSheet = () => document.querySelectorAll('dialog.sheet').forEach((d) => d.close());
 export const sheetOpen = () => Boolean($('dialog.sheet[open]'));
+
+/** A few sparks where something was finished. */
+export function embers(from, color = 'var(--lamp)') {
+  if (reduced() || !from) return;
+  const r = from.getBoundingClientRect();
+  for (let i = 0; i < 12; i++) {
+    const e = h('i.ember', { style: { left: r.left + r.width / 2 + 'px', top: r.top + r.height / 2 + 'px', background: color } }), a = Math.random() * 6.283, d = 22 + Math.random() * 46;
+    document.body.append(e);
+    e.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d - 34}px) scale(.2)`, opacity: 0 }], { duration: 600 + Math.random() * 500, easing: 'cubic-bezier(.1,.7,.3,1)' }).onfinish = () => e.remove();
+  }
+}

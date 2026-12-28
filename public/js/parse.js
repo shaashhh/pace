@@ -21,6 +21,12 @@ function hour(h, m, ap, hint) {
 
 function findDate(s, t) {
   const p = parts(t);
+  const end = new RegExp(`\\b(?:the )?end of (?:the |this )?(?:(month|week|year)|${MO})\\b`, 'i').exec(s);
+  if (end) {
+    if (end[1]) return [end[0], { month: monthEnd(t), week: addDays(weekStartOf(t, 1), 6), year: `${p.y}-12-31` }[end[1].toLowerCase()]];
+    const k = mo(end[2]);
+    return [end[0], monthEnd(makeDate(k < p.m ? p.y + 1 : p.y, k, 1))];
+  }
   const future = (y, m, d) => {
     if (d > daysInMonth(y, m)) return null;
     const x = makeDate(y, m, d);
@@ -141,13 +147,28 @@ const anchored = (s, t) => Boolean(findRepeat(s, t) || findDate(s, t) || findTim
 
 const named = (a) => a && a.title?.replace(new RegExp(`\\b(?:${WD}|and|or)\\b`, 'gi'), '').trim();
 
+/** One-line shortcuts for the other windows. */
+function quickly(s, t) {
+  let m;
+  if ((m = /^(?:today|it|the day) (?:was|is|went) (?:a |an |really |pretty |kinda |so )*(good|great|nice|amazing|ok|okay|fine|meh|ehh?|so-?so|average|alright|bad|awful|rough|terrible|shit)\b/i.exec(s)))
+    return { type: 'set_day', date: t, mood: /^(good|great|nice|amazing)/i.test(m[1]) ? 'good' : /^(bad|awful|rough|terrible|shit)/i.test(m[1]) ? 'bad' : 'ok' };
+  if ((m = /^(?:new |add (?:a )?)?habit[:,\-]? +(.{2,})$/i.exec(s))) return { type: 'add_habit', name: m[1][0].toUpperCase() + m[1].slice(1) };
+  if ((m = /^note[:,\-] *(.{2,})$/is.exec(s))) return { type: 'add_note', title: '', body: m[1] };
+  if ((m = /^priority[:,\-]? +(.{2,})$/i.exec(s))) return { type: 'add_node', title: m[1][0].toUpperCase() + m[1].slice(1), weight: 3 };
+  return null;
+}
+
 /** Text in, raw actions out. Several plans in one message are split up. */
 export function readText(text, t, now = null) {
   const out = [];
+  const quick = quickly(text.trim(), t);
+  if (quick) return [quick];
   for (const line of text.split(/[\n;]+|\.\s+/)) {
     let bits = line.split(/,\s*(?:and |or )?|\s+(?:and then|and also|or|then)\s+/i).map((x) => x.trim()).filter(Boolean);
-    // Only split when every piece stands on its own ("yoga 4pm tue, meet 8pm wed").
-    if (!bits.every((b) => anchored(b, t) && named(readOne(b, t)))) bits = [line.trim()];
+    // "gym mon, wed and fri 7am, dinner sat 8pm": a piece with a time but no name belongs to the one before.
+    bits = bits.reduce((out, b) => { if (out.length && anchored(b, t) && !named(readOne(b, t))) out[out.length - 1] += `, ${b}`; else out.push(b); return out; }, []);
+    // Commas split plans only when at least two pieces have a time of their own.
+    if (bits.filter((b) => anchored(b, t)).length < 2) bits = [line.trim()];
     for (const b of bits) if (b) {
       const a = readOne(b, t);
       if (!a) continue;
