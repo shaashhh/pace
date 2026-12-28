@@ -4,7 +4,8 @@ import { get, patch, put, undoable } from './store.js';
 import { running } from './plan.js';
 import { length, today } from './time.js';
 import { TAGS } from './tags.js';
-import { trek } from './scene.js';
+import { trek } from './peak.js';
+import { addLearned } from './plan.js';
 
 const FIVE = 5 * 60000;
 let open = false, rang = null, sound, lock;
@@ -32,6 +33,7 @@ function finish(s, outcome, quiet) {
   $('.focus')?.remove();
   lock?.release?.(); lock = null;
   if (quiet) return;
+  if (['study', 'exam', 'class'].includes(s.tag) && actual >= 5) return toast(`${length(actual)} of ${s.title}. What would you tell a friend about it?`, undo, { placeholder: 'One line, your own words', done: (v) => { addLearned(v, s.title); toast('Kept. I will ask you again tomorrow.'); } });
   const off = s.guess ? actual / s.guess : 1;
   toast(outcome === 'done' ? `Done in ${length(actual)}.${off > 1.3 ? ` You guessed ${length(s.guess)}. Noted.` : off < 0.7 ? ' Faster than you thought.' : ''}`
     : actual >= 5 ? `${length(actual)}. More than zero.` : 'Fine. You opened it. That counts.', undo);
@@ -59,7 +61,7 @@ export function drawFocus() {
     el?.remove();
     if (!lock) navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
     el = h('section.focus', { 'data-phase': phase, 'aria-label': 'Focus', style: { '--c': (TAGS[s.tag] ?? TAGS.other).color } },
-      h('div.glow'), trek(s.id),
+      h('div.glow'), trek(s.id, new Date().getHours() * 60),
       h('button.link.away', { onclick: () => { open = false; drawFocus(); } }, 'Back to calendar'),
       h('div.middle', {},
         h('p.eyebrow', {}, s.title),

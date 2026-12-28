@@ -1,10 +1,10 @@
 // The one box: talk to it, or dump a thought in it. Pace files things either way.
 import { $, fill, h, icon, toast } from './ui.js';
 import { all, api, get, patch, put, remove, sync, undoable } from './store.js';
-import { context, count, firstStep, honest, setDay, setMark, slots } from './plan.js';
+import { addLearned, context, count, firstStep, honest, logOf, setDay, setLog, setMark, slots } from './plan.js';
 import { clock, dayLabel, DAY_NAMES, feltDay, length, nowMin, span, today } from './time.js';
 import { MOODS, TAGS } from './tags.js';
-import { openWindow } from './nav.js';
+import { nav, openWindow, register } from './nav.js';
 import { readText } from './parse.js';
 import { checkActions } from './actions.js';
 import { go, place } from './calendar.js';
@@ -35,7 +35,7 @@ export function ghosts() {
 
 export function propose(text, actions) {
   const id = say('pace', text, { actions, status: 'pending' });
-  document.body.classList.add('talking');
+  if (nav.at !== 'talk') document.body.classList.add('talking');
   drawTalk();
   return id;
 }
@@ -56,11 +56,11 @@ function apply(actions) {
         if (ev) a.on ? patch(a.id, { except: [...(ev.except ?? []), a.on] }) : remove(a.id);
         break;
       }
-      case 'add_dump': put('dump', { ...a.item, at: Date.now() }); break;
+      case 'add_dump': put('dump', { ...a.item, ...(a.item.today ? { today: feltDay() } : {}), at: Date.now() }); break;
       case 'change_dump': patch(a.id, a.set); break;
-      case 'remove_dump': case 'remove_note': remove(a.id); break;
+      case 'remove_dump': case 'remove_note': case 'remove_goal': case 'remove_alarm': remove(a.id); break;
       case 'add_habit': put('habit', { ...a.habit, at: Date.now() }); break;
-      case 'change_habit': case 'change_node': patch(a.id, a.set); break;
+      case 'change_alarm': case 'change_habit': case 'change_node': patch(a.id, a.set); break;
       case 'remove_habit': patch(a.id, { gone: true }); break;
       case 'tick_habit': { const x = get(a.id); if (x) setMark(x, a.date, a.n ?? Math.max(x.target || 1, count(x, a.date))); break; }
       case 'set_day': setDay(a.date, { ...(a.mood ? { mood: a.mood } : {}), ...(a.note ? { note: a.note } : {}) }); break;
@@ -68,6 +68,13 @@ function apply(actions) {
       case 'remove_node': all('link').filter((l) => l.a === a.id || l.b === a.id).forEach((l) => remove(l.id)); remove(a.id); break;
       case 'link': { const x = real(a.a), y = real(a.b); if (get(x) && get(y) && x !== y && !link(x, y)) put('link', { a: x, b: y }); break; }
       case 'unlink': { const l = link(a.a, a.b); if (l) remove(l.id); break; }
+      case 'add_goal': put('goal', { ...a.goal, done: false, at: Date.now(), moved: Date.now() }); break;
+      case 'change_goal': { const g = get(a.id); if (g) patch(a.id, { ...a.set, ...(a.add.length ? { steps: [...(g.steps ?? []), ...a.add] } : {}), ...(a.now != null && g.measure ? { measure: { ...g.measure, now: a.now } } : {}), moved: Date.now() }); break; }
+      case 'tick_step': { const g = get(a.id), k = (v) => v.toLowerCase().trim(); if (g) patch(a.id, { steps: g.steps.map((s) => (k(s.t) === k(a.step) ? { ...s, done: true } : s)), moved: Date.now() }); break; }
+      case 'log': setLog(a.date, { ...a.set, ...(a.move ? { moves: [...(logOf(a.date).moves ?? []), a.move] } : {}) }); break;
+      case 'add_alarm': put('alarm', { ...a.alarm, at: Date.now() }); break;
+      case 'add_joy': put('joy', { text: a.text, date: feltDay(), at: Date.now() }); break;
+      case 'add_learned': addLearned(a.text, a.title); break;
       case 'add_note': put('note', { ...a.note, pinned: false, at: Date.now() }); break;
       case 'change_note': { const x = get(a.id); if (x) patch(a.id, { ...a.set, ...(a.add.length ? { items: [...(x.items ?? []), ...a.add] } : {}), at: Date.now() }); break; }
     }
@@ -75,15 +82,15 @@ function apply(actions) {
 }
 
 /** Harmless and easy to undo, so these happen without a question. */
-const QUIET = new Set(['add_dump', 'tick_habit', 'set_day', 'add_note']);
-const PLACE = { add_habit: 'habits', change_habit: 'habits', remove_habit: 'habits', add_node: 'graph', change_node: 'graph', remove_node: 'graph', link: 'graph', unlink: 'graph', change_note: 'notes', remove_note: 'notes' };
+const QUIET = new Set(['add_dump', 'tick_habit', 'set_day', 'add_note', 'log', 'tick_step', 'add_joy', 'add_learned']);
+const PLACE = { add_habit: 'habits', change_habit: 'habits', remove_habit: 'habits', add_node: 'graph', change_node: 'graph', remove_node: 'graph', link: 'graph', unlink: 'graph', change_note: 'notes', remove_note: 'notes', add_goal: 'goals', change_goal: 'goals', remove_goal: 'goals' };
 
 function accept(m) {
   const n = m.actions.filter((a) => !a.off && a.type !== 'start_now').length;
   const undo = undoable(() => { apply(m.actions); patch(m.id, { status: 'done' }); });
   toast(n === 1 ? 'Done.' : `${n} done.`, undo);
   const kept = m.actions.filter((a) => !a.off), to = PLACE[kept[0]?.type];
-  if (to && !kept.some((a) => /_event$/.test(a.type))) openWindow(to);
+  if (to && nav.at !== 'talk' && !kept.some((a) => /_event$/.test(a.type))) openWindow(to);
 }
 
 /* ---------- sending ---------- */
@@ -119,11 +126,11 @@ function answer(reply, actions, problems = []) {
   if (actions.length && actions.every((a) => QUIET.has(a.type))) {
     const undo = undoable(() => { apply(actions); });
     say('pace', reply || 'Kept.');
-    return toast(actions.length > 1 ? `${actions.length} kept.` : { add_dump: 'Kept in Dump.', add_note: 'Kept in Notes.', tick_habit: 'Ticked.', set_day: 'Coloured.' }[actions[0].type], undo);
+    return toast(actions.length > 1 ? `${actions.length} kept.` : { add_dump: 'Kept in Dump.', add_note: 'Kept in Notes.', tick_habit: 'Ticked.', set_day: 'Coloured.', log: 'Logged.', tick_step: 'Step done.', add_joy: 'In the jar.', add_learned: 'Kept. I will ask you again.' }[actions[0].type], undo);
   }
   say('pace', reply || (actions.length ? 'Like this?' : 'Nothing to change.'), actions.length ? { actions, status: 'pending' } : {});
   const first = actions.map((a) => a.event?.date ?? a.set?.date ?? a.on).filter(Boolean).sort()[0];
-  if (first) go(first);
+  if (first && nav.at !== 'talk') go(first);
 }
 
 /** No AI, or it is down: read plain sentences on the device. */
@@ -163,6 +170,15 @@ function describe(a, m) {
     case 'change_node': return { tag: a.set.tag ?? get(a.id)?.tag, title: a.set.title ?? get(a.id)?.title ?? '', sub: a.set.done ? 'Mark done' : 'Change priority' };
     case 'remove_node': return { tag: get(a.id)?.tag, title: get(a.id)?.title ?? '', sub: 'Remove from the map', gone: true };
     case 'link': case 'unlink': return { title: `${nodeName(a.a, m)} and ${nodeName(a.b, m)}`, sub: a.type === 'link' ? 'Link' : 'Unlink' };
+    case 'add_goal': return { tag: a.goal.tag, title: `${a.goal.emoji} ${a.goal.title}`.trim(), sub: `New goal, ${a.goal.steps.length} steps${a.goal.by ? `, by ${dayLabel(a.goal.by)}` : ''}${a.goal.steps[0] ? `. First: ${a.goal.steps[0].t}` : ''}` };
+    case 'change_goal': return { tag: get(a.id)?.tag, title: a.set.title ?? get(a.id)?.title ?? '', sub: a.set.done ? 'Mark reached' : a.add.length ? `Add ${a.add.length} step${a.add.length > 1 ? 's' : ''}: ${a.add.map((s) => s.t).join('; ')}` : a.now != null ? `Now at ${a.now}` : 'Change goal' };
+    case 'tick_step': return { tag: get(a.id)?.tag, title: a.step, sub: 'Step done' };
+    case 'remove_goal': return { title: get(a.id)?.title ?? '', sub: 'Remove goal', gone: true };
+    case 'log': return { title: 'Log', sub: dayLabel(a.date) };
+    case 'add_alarm': return { title: a.alarm.title, sub: `${a.alarm.loud ? 'Loud alarm' : 'Quiet reminder'} at ${clock(a.alarm.time)}, ${a.alarm.date ? dayLabel(a.alarm.date) : a.alarm.days.length ? a.alarm.days.map((d) => DAY_NAMES[d].slice(0, 3)).join(', ') : 'every day'}` };
+    case 'change_alarm': return { title: a.set.title ?? get(a.id)?.title ?? '', sub: a.set.on === false ? 'Alarm off' : a.set.time != null ? `Alarm to ${clock(a.set.time)}` : 'Change alarm' };
+    case 'remove_alarm': return { title: get(a.id)?.title ?? '', sub: 'Remove alarm', gone: true };
+    case 'add_joy': case 'add_learned': return { title: a.text, sub: 'Keep' };
     case 'add_note': return { title: a.note.title || a.note.body.slice(0, 60) || a.note.items[0]?.t, sub: a.note.items.length ? `List of ${a.note.items.length}` : 'Note' };
     case 'change_note': return { title: get(a.id)?.title || 'Note', sub: a.add.length ? `Add ${a.add.map((x) => x.t).join(', ')}` : 'Change note' };
     case 'remove_note': return { title: get(a.id)?.title || 'Note', sub: 'Delete note', gone: true };
@@ -209,7 +225,7 @@ function schedule(x, mins) {
 
 export function drawTalk() {
   const box = $('#thread');
-  if (!box || !document.body.classList.contains('talking')) return;
+  if (!box || !(nav.at === 'talk' || document.body.classList.contains('talking'))) return;
   const list = messages().slice(-60);
   fill(box, ...(list.length || thinking ? [] : [h('div.empty', {}, h('p', {}, 'Say it how you would text it.'),
     ['yoga 4-5pm every tuesday this month', 'team meet at 8 pm tomorrow', 'habit: read 2 pages', 'what should i do right now?'].map((s) => h('button.sample', { onclick: () => { $('#say').value = s; $('#say').focus(); } }, s)))]),
@@ -218,18 +234,25 @@ export function drawTalk() {
   box.scrollTop = box.scrollHeight;
 }
 
+const ASK = [['What now?', 'what should i do right now?'], ["I can't start", "i can't start. make it smaller"], ['Plan my day', 'look at my day and plan the rest of it with me, not too much'], ['How am I doing?', 'how am i doing this week? be honest'], ['Plan a goal', 'pick the goal i have been ignoring and plan the next few steps with me'], ['Teach me one thing', 'tell me one genuinely interesting thing about something i am studying, then ask me a question about it']];
+let panel;
+/** One conversation, two places to have it: the dot, and its own window. */
 export function talkPanel() {
+  if (panel) return panel;
   const input = h('textarea', { id: 'say', rows: 1, placeholder: 'Say it how you would text it', 'aria-label': 'Message Pace', maxLength: 6000, enterkeyhint: 'send' });
   const fit = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; };
   const fire = () => { const v = input.value; input.value = ''; fit(); send(v); };
   input.addEventListener('input', fit);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!thinking) fire(); } });
-  return [
-    h('header', {}, h('b', {}, 'Talk'), h('span.dim', {}, 'or just dump it here'), h('button.round', { 'aria-label': 'Close', onclick: () => document.body.classList.remove('talking') }, icon('close'))),
-    h('div', { id: 'thread', 'aria-live': 'polite' }),
-    h('form.say', { onsubmit: (e) => { e.preventDefault(); if (!thinking) fire(); } }, input, h('button.round.send', { 'aria-label': 'Send' }, icon('up'))),
-  ];
+  return panel = h('div.chat', {}, h('div', { id: 'thread', 'aria-live': 'polite' }),
+    h('div.asks', {}, ASK.map(([a, b]) => h('button.sample', { onclick: () => !thinking && send(b) }, a))),
+    h('form.say', { onsubmit: (e) => { e.preventDefault(); if (!thinking) fire(); } }, input, h('button.round.send', { 'aria-label': 'Send' }, icon('up'))));
 }
+export const openTalk = () => (nav.at === 'talk' ? $('#say').focus() : (document.body.classList.add('talking'), drawTalk(), $('#say').focus()));
+register('talk', {
+  mount(el, bar) { document.body.classList.remove('talking'); bar.append(h('h1', { id: 'title' }, h('strong', {}, 'Talk'))); el.append(h('div.talkroom', {}, talkPanel())); },
+  draw: drawTalk, leave: () => $('.talk')?.append(talkPanel()),
+});
 
 export function tidy() { // old chat is just noise
   messages().slice(0, -120).forEach((m) => remove(m.id));

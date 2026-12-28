@@ -1,31 +1,45 @@
-import { $, h, icon, narrow, sheetOpen, toast } from './ui.js';
+import { $, closeSheet, h, icon, narrow, sheet, sheetOpen, toast } from './ui.js';
 import { api, net, setSettings, settings, startSync, sync, watch } from './store.js';
 import { nowMin, today } from './time.js';
 import { drawCalendar, go, moveLamp, step, view } from './calendar.js';
 import { editEvent } from './event.js';
-import { drawTalk, setAi, talkPanel, tidy } from './talk.js';
+import { drawTalk, openTalk, setAi, talkPanel, tidy } from './talk.js';
 import { drawFocus, sweep } from './focus.js';
 import { checkNudges, handle } from './nudge.js';
 import { openSettings } from './settings.js';
 import { gate } from './gate.js';
 import { drawNow } from './home.js';
 import { drawMood } from './year.js';
+import './today.js';
+import './goals.js';
+import { checkRing } from './ring.js';
 import './habits.js';
 import './graph.js';
 import './notes.js';
 import './insights.js';
 import { nav, drawWindow, openWindow, WINDOWS } from './nav.js';
-import { paintHour } from './scene.js';
+import { paintHour, paintPeak } from './peak.js';
+import { dayCount } from './plan.js';
 
-const talk = (on = !document.body.classList.contains('talking')) => { document.body.classList.toggle('talking', on); if (on) { drawTalk(); $('#say').focus(); } };
+const talk = (on) => (on ? openTalk() : document.body.classList.remove('talking'));
 
 function shell() {
-  const item = ([k, name]) => h('button', { 'data-window': k, onclick: () => { document.body.classList.remove('talking'); openWindow(k); } }, icon(k), h('span', {}, name));
-  document.body.append(h('div.app', {},
-    h('nav.rail', { 'aria-label': 'Windows' }, h('div.brand', {}, h('i'), 'pace'), WINDOWS.map(item), h('button.gear', { onclick: openSettings }, icon('gear'), h('span', {}, 'Settings'))),
-    h('header.top', {}, h('div', { id: 'bar' }), h('span', { id: 'net', role: 'status' }), h('div', { id: 'mood', role: 'group', 'aria-label': 'Colour today' }), h('button.round.only-narrow', { 'aria-label': 'Settings', onclick: openSettings }, icon('gear'))),
+  const open = (k) => { document.body.classList.remove('talking'); closeSheet(); openWindow(k); }, item = ([k, name]) => h('button', { 'data-window': k, onclick: () => open(k) }, icon(k), h('span', {}, name));
+  const more = () => sheet(h('div.card.moregrid', {}, WINDOWS.slice(4).map(item), h('button', { onclick: openSettings }, icon('gear'), h('span', {}, 'Settings'))), { label: 'More' });
+  document.body.append(h('div', { id: 'sky', 'aria-hidden': 'true' }), h('div.app', {},
+    h('nav.rail', { 'aria-label': 'Windows' }, h('div.brand', {}, h('i'), 'pace'), WINDOWS.map(item), h('button.gear', { onclick: openSettings }, icon('gear'), h('span', {}, 'Settings')), h('button.morebtn', { onclick: more }, icon('more'), h('span', {}, 'More'))),
+    h('header.top', {}, h('div', { id: 'bar' }), h('span', { id: 'net', role: 'status' }), h('div', { id: 'mood', role: 'group', 'aria-label': 'Colour today' })),
     h('div', { id: 'stage' })),
-  h('button.fab', { 'aria-label': 'Talk to Pace', onclick: () => talk() }, h('i'), h('span', {}, 'Say it or dump it')), h('aside.talk', { 'aria-label': 'Talk' }, talkPanel()));
+  h('button.fab', { 'aria-label': 'Talk to Pace', title: 'Talk to Pace', onclick: () => talk(true) }, h('i')), h('aside.talk', { 'aria-label': 'Talk' }, h('header', {}, h('b', {}, 'Talk'), h('button.round', { 'aria-label': 'Close', onclick: () => talk(false) }, icon('close'))), talkPanel()));
+}
+let painted = '';
+/** The mountain is repainted only when the hour, the size or the climb has changed. */
+function drawSky() {
+  const box = $('#sky'); if (!box) return;
+  const c = dayCount(), climb = nav.at === 'today' ? (c.all ? c.done / c.all : 0) : null, key = [nav.at, innerWidth, box.clientHeight, Math.floor(nowMin() / 5), climb?.toFixed(3)].join();
+  if (key === painted) return;
+  painted = key;
+  paintPeak(box, { min: nowMin(), climb, floor: nav.at === 'today' ? 0.71 : 0.76 });
 }
 function drawNet() { $('#net').textContent = net.full ? 'This device is full' : net.state === 'offline' ? 'Offline. Kept here.' : net.state === 'signed-out' ? 'Signed out' : ''; }
 
@@ -33,7 +47,7 @@ async function draw() {
   if (net.state === 'signed-out' && !$('.gate')) { // signed out elsewhere: keep local work, ask again
     try { const s = await api('status'); if (!s.owner && !$('.gate')) { await gate(s); sync(); } } catch { /* offline */ }
   }
-  drawWindow(); drawTalk(); drawFocus(); drawMood(); drawNet();
+  drawWindow(); drawSky(); drawTalk(); drawFocus(); drawMood(); drawNet();
 }
 
 function keysDown(e) {
@@ -66,9 +80,11 @@ async function main() {
     await gate(status);
   }
   shell();
+  nav.changed = drawSky;
+  $('#stage').addEventListener('scroll', (e) => document.documentElement.style.setProperty('--scroll', Math.min(460, Math.round(e.currentTarget.scrollTop))), { passive: true });
   watch(draw);
   const last_ = localStorage.getItem('pace-window');
-  openWindow(WINDOWS.some(([k]) => k === last_) && performance.getEntriesByType('navigation')[0]?.type === 'reload' ? last_ : 'calendar');
+  openWindow(WINDOWS.some(([k]) => k === last_) && performance.getEntriesByType('navigation')[0]?.type === 'reload' ? last_ : settings().open ?? 'today');
   if (nav.at === 'calendar') drawCalendar(true);
   draw();
   startSync().then(() => {
@@ -85,20 +101,22 @@ async function main() {
   addEventListener('keydown', keysDown);
   let w = innerWidth, thin = narrow();
   addEventListener('resize', () => {
-    if (innerWidth === w && view.mode !== 'month') return;
+    if (innerWidth === w && view.mode !== 'month') return drawSky();
     w = innerWidth;
     if (thin !== narrow()) { thin = narrow(); const b = $('[data-mode=week]'); if (b) b.textContent = thin ? '3 days' : 'Week'; }
+    drawSky();
     if (nav.at === 'calendar') { drawNow(); drawCalendar(); }
   });
   let last = today();
   setInterval(() => {
     if (last !== today()) { if (view.date === last) view.date = today(); last = today(); }
-    sweep(); checkNudges();
+    sweep(); checkRing(); checkNudges();
     if (document.hidden) return;
     paintHour(nowMin()); moveLamp(); drawMood();
-    if (nav.at === 'calendar') { drawNow(); drawCalendar(); }
+    drawSky();
+    if (nav.at === 'calendar') { drawNow(); drawCalendar(); } else if (nav.at === 'today') drawWindow();
   }, 20000);
   setInterval(drawFocus, 500);
-  checkNudges();
+  checkNudges(); checkRing();
 }
 main();

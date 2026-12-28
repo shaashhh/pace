@@ -27,7 +27,7 @@ async function device(opts) {
 const p = await device({ viewport: { width: 1440, height: 900 } });
 await p.waitForSelector('.gate'); await shot(p, '01-gate');
 await p.getByLabel('Passphrase', { exact: true }).fill('correct horse'); await p.getByLabel('Passphrase again').fill('correct horse'); await p.keyboard.press('Enter');
-await p.waitForSelector('.app'); step('claimed with a passphrase');
+await p.waitForSelector('.app'); await p.locator('[data-window=calendar]').click(); step('claimed with a passphrase');
 
 const say = async (pg, t) => { if (!(await pg.locator('#say').isVisible())) await pg.locator('.fab').click(); await pg.locator('#say').fill(t); await pg.locator('#say').press('Enter'); };
 await say(p, 'have yoga from 4-5pm every tuesday this month, team meet at 8 pm tomorrow');
@@ -71,7 +71,7 @@ assert.equal(await p.locator('.block', { hasText: 'Lab' }).count(), 0); await p.
 await p.locator('.words .primary').click(); await p.waitForSelector('.focus'); await p.clock.runFor(61000);
 assert.match(await p.locator('.clock').textContent(), /^[34]:\d\d$/); await shot(p, '03-focus');
 await p.clock.runFor(240000); await p.getByText("That's five.").waitFor(); await shot(p, '04-five'); await p.getByRole('button', { name: 'Keep going' }).click();
-await p.clock.runFor(300000); await p.getByRole('button', { name: 'Done' }).click(); await p.getByText(/Done in 1\d min/).waitFor(); step('start, five minutes, keep going, done');
+await p.clock.runFor(300000); await p.getByRole('button', { name: 'Done' }).click(); await p.getByLabel(/What would you tell a friend/).fill('Entropy only goes up'); await p.keyboard.press('Enter'); await p.getByText('I will ask you again tomorrow').waitFor(); assert.equal(await p.evaluate(async () => (await import('/js/store.js')).all('learn')[0].text), 'Entropy only goes up'); step('start, five minutes, keep going, done, what did you learn');
 
 // a real assistant, via the stand-in
 execFileSync('npx', ['wrangler', 'd1', 'execute', 'pace-db', '--local', '--command', `INSERT OR REPLACE INTO meta (k,v) VALUES ('ai','{"provider":"openai","model":"m","baseUrl":"http://localhost:9999","key":"sk-test1234"}')`], { stdio: 'pipe' });
@@ -98,7 +98,7 @@ await p.evaluate(async () => (await import('/js/calendar.js')).go('2027-01-15', 
 // the phone: same data, wrong passphrase refused, edits travel, offline works
 const m = await device({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await m.getByLabel('Passphrase').fill('wrong one here'); await m.keyboard.press('Enter'); await m.getByText('Wrong passphrase.').waitFor();
-await m.getByLabel('Passphrase').fill('correct horse'); await m.keyboard.press('Enter'); await m.waitForSelector('.app'); await m.locator('.block', { hasText: 'Gym' }).waitFor(); step('phone sees the same plan'); await shot(m, '10-phone-day');
+await m.getByLabel('Passphrase').fill('correct horse'); await m.keyboard.press('Enter'); await m.waitForSelector('.app'); await m.locator('[data-window=calendar]').first().click(); await m.locator('.block', { hasText: 'Gym' }).waitFor(); step('phone sees the same plan'); await shot(m, '10-phone-day');
 await m.locator('.fab').click(); await m.waitForTimeout(400); await shot(m, '11-phone-talk'); await m.locator('.talk').getByRole('button', { name: 'Close' }).click();
 await m.locator('.block', { hasText: 'Gym' }).tap(); await m.waitForTimeout(400); await shot(m, '12-phone-event'); await m.getByRole('button', { name: 'Move it' }).click(); await m.waitForTimeout(400); await shot(m, '13-phone-move'); await m.locator('.slots button').first().click();
 await m.clock.runFor(3000); await m.waitForTimeout(500);

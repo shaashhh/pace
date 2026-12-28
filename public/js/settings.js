@@ -2,6 +2,7 @@ import { closeSheet, h, icon, sheet, toast } from './ui.js';
 import { all, api, forget, put, setSettings, settings, sync, unsent } from './store.js';
 import { toHHMM, toMin, today } from './time.js';
 import { setAi } from './talk.js';
+import { openAlarms } from './ring.js';
 import { KINDS } from './tags.js';
 
 const PROVIDERS = {
@@ -14,10 +15,17 @@ const section = (title, ...kids) => h('section', {}, h('h3', {}, title), ...kids
 
 export async function openSettings() {
   const s = settings();
+  const about = h('textarea', { rows: 3, maxLength: 2000, onchange: () => setSettings({ about: about.value.trim() }) });
+  about.value = s.about ?? '';
   const ai = h('div', {}, h('p.dim', {}, 'Checking.')), push = h('div');
   const time = (k) => h('input', { type: 'time', value: toHHMM(s[k]), 'aria-label': k === 'dayStart' ? 'From' : 'To', onchange: (e) => { const v = toMin(e.target.value); if (v != null) setSettings({ [k]: v }); } });
   sheet(h('div.card.settings', {},
     h('header', {}, h('h2', {}, 'Settings'), h('button.round', { 'aria-label': 'Close', onclick: closeSheet }, icon('close'))),
+    section('You', h('div.line', {}, h('input', { value: s.name ?? '', placeholder: 'What should I call you?', 'aria-label': 'Your name', maxLength: 40, onchange: (e) => setSettings({ name: e.target.value.trim() }) })),
+      h('label.field', {}, h('span', {}, 'What the assistant should know about you'), about),
+      h('label.field', {}, h('span', {}, 'When I dodge things'), h('select', { onchange: (e) => setSettings({ push: e.target.value }) }, [['calm', 'Stay calm'], ['mix', 'Calm first, blunter each time'], ['blunt', 'Just be blunt']].map(([v, t]) => h('option', { value: v, selected: (s.push ?? 'calm') === v }, t)))),
+      h('label.field', {}, h('span', {}, 'Open Pace on'), h('select', { onchange: (e) => setSettings({ open: e.target.value }) }, [['today', 'Today'], ['calendar', 'Calendar']].map(([v, t]) => h('option', { value: v, selected: (s.open ?? 'today') === v }, t))))),
+    section('Alarms', h('div.row', {}, h('button', { onclick: openAlarms }, 'Open alarms'))),
     section('Assistant', ai),
     section('Nudges on this device', push),
     section('Your usable hours', h('p.dim', {}, 'When I pick a time for you, I stay inside these.'), h('div.line', {}, time('dayStart'), h('span.dim', {}, 'to'), time('dayEnd'))),

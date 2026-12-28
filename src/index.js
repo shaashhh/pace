@@ -34,6 +34,9 @@ async function route(req, env, url) {
     case 'POST /api/push/test':
       await push.addNudge(d, `test|${Date.now()}`, { kind: 'test', title: 'Pace', body: 'Good. I can reach you.' });
       return json({ sent: await push.sendAll(d) });
+    case 'GET /api/bell': return json(await push.getBell(d));
+    case 'POST /api/bell': return json(await push.setBell(d, body, url));
+    case 'POST /api/bell/test': await push.testBell(d); return json({ ok: true });
     case 'GET /api/push/due': return json(await push.recent(d));
   }
   throw new Oops(404, 'Not here.');

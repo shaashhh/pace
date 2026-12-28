@@ -158,3 +158,35 @@ test('the app is stamped and lists every file (run `npm run stamp` if this fails
   for (const f of fs.readdirSync(new URL('../public/js/', import.meta.url))) assert.ok(sw.includes(`'${f.replace('.js', '')}'`), `${f} is missing from SHELL`);
   assert.equal(stamped(), fingerprint());
 });
+
+test('alarms: come back until answered, stay quiet after', async () => {
+  const { due, push, dodged, ringBell } = await import('../src/push.js');
+  const wake = { id: 'wake', title: 'Wake up', time: 300, days: [], loud: true, on: true }, bed = { id: 'bed', title: 'Phone down', time: 1380, days: [], loud: false, on: true };
+  const go = (min, x = {}) => due({ alarms: [wake, bed], date: t, min, at: 1e12, settings: { evening: false, name: 'Sam' }, ...x }).map((n) => `${n.key}:${n.loud}`);
+  assert.deepEqual(go(299), []); assert.deepEqual(go(300), [`r|wake|${t}|300|0:true`]); assert.deepEqual(go(305), [`r|wake|${t}|300|2:true`]); assert.deepEqual(go(330), []);
+  assert.deepEqual(go(302, { logs: [{ id: `l-${t}`, answered: ['wake'] }] }), []);
+  assert.deepEqual(go(300, { alarms: [{ ...wake, on: false }] }), []); assert.deepEqual(go(300, { alarms: [{ ...wake, days: [0] }] }), []);
+  assert.deepEqual(go(1350), [`r|bed|${t}|soon:false`]); assert.deepEqual(go(1380), [`r|bed|${t}:false`]);
+  assert.deepEqual(go(300, { settings: { nudges: false } }).length, 1, 'alarms ignore the nudge switch');
+
+  const block = (id, date) => ({ id, title: 'Thermo', date, start: 600, dur: 30, tag: 'study', self: true, step: 'Open it.' }), evs = [block('a', '2026-12-26'), block('b', '2026-12-27'), block('c', t)];
+  assert.equal(dodged(evs, [], evs[2], t, 600), 2); assert.equal(dodged(evs, [{ eventId: 'b', date: '2026-12-27' }], evs[2], t, 600), 1);
+  assert.equal(push('mix', 0, evs[2]), 'Open it.'); assert.match(push('mix', 2, evs[2]), /2 dodged/); assert.equal(push('calm', 5, evs[2]), 'Open it.');
+
+  const real = globalThis.fetch; let sent;
+  globalThis.fetch = async (u, o) => { sent = { u, o, body: JSON.parse(o.body) }; return new Response('', { status: 200 }); };
+  try {
+    const d = { prepare: () => ({ bind: () => ({ first: async () => ({ v: '"https://pace.example"' }) }) }) };
+    assert.equal(await ringBell(d, { topic: 'pace-x', token: 'tk_1' }, { kind: 'alarm', alarm: 'wake', date: t, title: 'Wake up', body: 'Up.' }), 200);
+  } finally { globalThis.fetch = real; }
+  assert.equal(sent.u, 'https://ntfy.sh'); assert.equal(sent.body.priority, 5); assert.equal(sent.o.headers.authorization, 'Bearer tk_1'); assert.ok(sent.body.click.startsWith('https://pace.example/#go='));
+});
+
+test('goals, logs and alarms from the assistant', () => {
+  const r = checkActions([
+    { type: 'add_goal', title: 'Less scrolling', emoji: '📵', steps: ['Delete one app', { t: 'Phone in the hall', by: '2027-01-02' }], measure: { start: 7, target: 3, unit: 'h', from: 'screen' } },
+    { type: 'log', date: t, sleep: 6.5, move: { type: 'Gym', minutes: 45 } }, { type: 'log', date: t }, { type: 'add_alarm', title: 'Leave', time: '13:00', date: '2027-01-11' }, { type: 'add_alarm', title: 'x', time: '25:99' }, { type: 'tick_step', id: 'nope', step: 'a' }, { type: 'add_joy', text: 'Rain' },
+  ], { events: new Map(), dump: new Set(), goals: new Set() });
+  assert.equal(r.problems.length, 3); assert.equal(r.actions[0].goal.steps[1].by, '2027-01-02'); assert.equal(r.actions[0].goal.measure.from, 'screen');
+  assert.deepEqual(r.actions[1], { type: 'log', date: t, set: { sleep: 6.5 }, move: { type: 'Gym', mins: 45 } }); assert.equal(r.actions[2].alarm.loud, true);
+});

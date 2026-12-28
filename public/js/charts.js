@@ -43,7 +43,7 @@ function steps(max, time) {
   const raw = max / 3, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 3, 5, 10].map((k) => k * p).find((k) => k >= raw); return Array.from({ length: Math.ceil(max / s) + 1 }, (_, i) => i * s); }
 
 /** points: [{ label, value|null, tip }]. Gaps stay gaps. */
-export function line(points, { max = 1, fmt = (v) => v, ticks = [0, max / 2, max], w = 640, H = 210, color = 'var(--lamp)', name = '' }) {
+export function line(points, { max = 1, fmt = (v) => v, ticks = [0, max / 2, max], w = 640, H = 210, color = 'var(--lamp)', name = '', none = 'Nothing due' }) {
   const L = 44, R = 14, T = 12, B = 26, x = (i) => L + (i / Math.max(1, points.length - 1)) * (w - L - R), y = (v) => H - B - (v / max) * (H - B - T);
   const runs = []; let run = null;
   points.forEach((p, i) => { if (p.value == null) run = null; else { if (!run) runs.push(run = []); run.push([x(i), y(p.value)]); } });
@@ -58,7 +58,7 @@ export function line(points, { max = 1, fmt = (v) => v, ticks = [0, max / 2, max
     const r = el.getBoundingClientRect(), i = Math.max(0, Math.min(points.length - 1, Math.round((((e.clientX - r.left) / r.width) * w - L) / ((w - L - R) / Math.max(1, points.length - 1))))), p = points[i], off = p.value == null;
     hair.setAttribute('x1', x(i)); hair.setAttribute('x2', x(i)); hair.setAttribute('visibility', 'visible');
     dot.setAttribute('visibility', off ? 'hidden' : 'visible'); if (!off) { dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(p.value)); }
-    showTip(e.clientX, r.top + ((off ? T : y(p.value)) / H) * r.height, off ? 'Nothing due' : fmt(p.value), p.tip ?? p.label);
+    showTip(e.clientX, r.top + ((off ? T : y(p.value)) / H) * r.height, off ? none : fmt(p.value), p.tip ?? p.label);
   });
   el.addEventListener('pointerleave', () => { hair.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); hideTip(); });
   return el;

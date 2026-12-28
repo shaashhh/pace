@@ -1,6 +1,7 @@
 // Nudges. A cron runs every minute, works out what is due in the owner's timezone,
 // and sends an empty push. The device then fetches the text, so nothing about the
 // plan passes through Google's or Mozilla's push servers.
+import { ringing } from '../public/js/alarms.js';
 import { getMeta, setMeta, Oops } from './db.js';
 import { clock, expand, addDays, diffDays, dow, length, ROLL } from '../public/js/time.js';
 
@@ -63,9 +64,21 @@ function localNow(tz, at) {
   return { date: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute };
 }
 
+/** How many times lately they had this kind of block and never began it. */
+export function dodged(events, sessions, e, date, min) {
+  const began = new Set(sessions.map((s) => `${s.eventId}|${s.date}`));
+  return expand(events.filter((x) => x.self && x.tag === e.tag && !x.let), addDays(date, -4), date).filter((o) => o.start != null && (o.date < date || o.start + o.dur <= min) && !began.has(o.key)).length;
+}
+/** Calm first. With 'mix' it gets blunter each time the same thing is dodged. */
+export function push(style, n, e) {
+  const level = style === 'blunt' ? Math.min(3, n + 1) : style === 'mix' ? Math.min(3, n) : 0, first = e.step || 'Open it. Just open it.';
+  return [e.step || 'Five minutes. Then you can quit.', `You slid past the last one. Smaller this time: ${first}`, `That's ${Math.max(2, n)} dodged. You're not tired, you're avoiding it. Five minutes.`, `${Math.max(3, n)} times now. The phone isn't more interesting, it's just closer. ${first} Now.`][level];
+}
+
 /** What should buzz between two minutes ago and now? Pure, so it can be tested. */
-export function due({ events = [], sessions = [], habits = [], marks = [], days = [], settings = {}, date, min, at }) {
+export function due({ events = [], sessions = [], habits = [], marks = [], days = [], alarms = [], logs = [], settings = {}, date, min, at }) {
   const out = [];
+  out.push(...ringing({ alarms, logs, settings, date, min })); // alarms ring even when nudges are off
   if (settings.nudges === false) return out;
   const on = (late) => late >= 0 && late <= 2;
   const started = new Set(sessions.map((s) => `${s.eventId}|${s.date}`));
@@ -78,10 +91,10 @@ export function due({ events = [], sessions = [], habits = [], marks = [], days 
       continue;
     }
     const late = min - (o.start + diffDays(date, o.date) * 1440);
-    if (e.self && on(late) && e.alert !== -1) out.push({ ...base, key: `s|${o.key}|${o.start}`, kind: 'start', body: e.step || 'Five minutes. Then you can quit.' });
+    if (e.self && on(late) && e.alert !== -1) out.push({ ...base, key: `s|${o.key}|${o.start}`, kind: 'start', loud: Boolean(e.loud), body: push(settings.push ?? 'calm', dodged(events, sessions, e, date, min), e) });
     const lead = e.alert ?? (e.self ? 0 : e.tag === 'exam' ? 120 : 15);
     if (lead < 0 || (e.self && lead === 0) || !on(late + lead)) continue;
-    out.push({ ...base, key: `f|${o.key}|${o.start}`, kind: 'heads-up', body: lead === 0 ? 'Now.' : `${clock(o.start)}. In ${length(lead)}.${e.tag === 'exam' && lead === 120 ? ' Pack your things, eat something.' : ''}` });
+    out.push({ ...base, key: `f|${o.key}|${o.start}`, kind: 'heads-up', loud: Boolean(e.loud), body: lead === 0 ? 'Now.' : `${clock(o.start)}. In ${length(lead)}.${e.tag === 'exam' && lead === 120 ? ' Pack your things, eat something.' : ''}` });
   }
   const felt = min < ROLL ? addDays(date, -1) : date; // 2am still belongs to yesterday
   for (const h of habits) {
@@ -99,16 +112,49 @@ export function due({ events = [], sessions = [], habits = [], marks = [], days 
 }
 
 export async function tick(d, at = Date.now()) {
-  if (!(await d.prepare('SELECT 1 FROM subs LIMIT 1').first())) return 0;
+  const bell = await getMeta(d, 'bell');
+  if (!bell?.on && !(await d.prepare('SELECT 1 FROM subs LIMIT 1').first())) return 0;
   const { results } = await d.prepare(
-    "SELECT id, kind, data FROM items WHERE deleted = 0 AND (kind IN ('event', 'settings', 'habit') OR (kind IN ('session', 'mark', 'day') AND mod > ?))").bind(at - 2 * 86400000).all();
+    "SELECT id, kind, data FROM items WHERE deleted = 0 AND (kind IN ('event', 'settings', 'habit', 'alarm') OR (kind IN ('session', 'mark', 'day', 'log') AND mod > ?))").bind(at - 6 * 86400000).all();
   const of = (kind) => results.filter((r) => r.kind === kind).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
   const settings = of('settings')[0] ?? {};
   let now;
   try { now = localNow(settings.tz || 'Asia/Kolkata', at); } catch { now = localNow('Asia/Kolkata', at); }
   let fresh = 0;
-  for (const n of due({ events: of('event'), sessions: of('session'), habits: of('habit'), marks: of('mark'), days: of('day'), settings, ...now, at })) if (await addNudge(d, n.key, n)) fresh++;
+  for (const n of due({ events: of('event'), sessions: of('session'), habits: of('habit'), marks: of('mark'), days: of('day'), alarms: of('alarm'), logs: of('log'), settings, ...now, at })) if (await addNudge(d, n.key, n)) { fresh++; if (n.loud && bell?.on) await ringBell(d, bell, n); }
   if (fresh) await sendAll(d);
   if (now.min === 240) await d.prepare('DELETE FROM nudges WHERE at < ?').bind(at - 3 * 86400000).run();
   return fresh;
+}
+
+/* ---------- the loud one ----------
+   A web page cannot ring a sleeping phone. The free ntfy app can: it keeps ringing for its
+   highest priority until the alarm is dismissed. Its server sees the alarm's name, nothing else. */
+const NTFY = 'https://ntfy.sh';
+export async function getBell(d) {
+  let b = await getMeta(d, 'bell');
+  if (!b) { b = { topic: 'pace-' + [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join(''), on: false, token: '' }; await setMeta(d, 'bell', b); }
+  return { topic: b.topic, on: b.on, token: Boolean(b.token) };
+}
+export async function setBell(d, body, url) {
+  await getBell(d);
+  const b = await getMeta(d, 'bell');
+  if (typeof body.on === 'boolean') b.on = body.on;
+  if (typeof body.token === 'string') { b.token = body.token.trim(); if (b.token && !/^tk_[a-z0-9]{10,60}$/i.test(b.token)) throw new Oops(400, 'An ntfy token starts with tk_.'); }
+  await setMeta(d, 'bell', b); await setMeta(d, 'origin', url.origin);
+  return getBell(d);
+}
+export async function ringBell(d, b, n) {
+  const origin = (await getMeta(d, 'origin')) ?? '', go = encodeURIComponent(JSON.stringify({ kind: n.kind, alarm: n.alarm ?? null, event: n.event ?? null, date: n.date ?? null, action: 'open' }));
+  const r = await fetch(NTFY, { method: 'POST', headers: { 'content-type': 'application/json', ...(b.token ? { authorization: `Bearer ${b.token}` } : {}) }, signal: AbortSignal.timeout(10000),
+    body: JSON.stringify({ topic: b.topic, title: n.title, message: n.body || 'Now.', priority: 5, tags: ['alarm_clock'], ...(origin ? { click: `${origin}/#go=${go}` } : {}) }) }).catch(() => null);
+  if (!r?.ok) console.warn('ntfy', r?.status ?? 'unreachable');
+  return r?.status ?? 0;
+}
+export async function testBell(d) {
+  await getBell(d);
+  const code = await ringBell(d, await getMeta(d, 'bell'), { kind: 'test', title: 'Pace', body: 'This is how loud I get.' });
+  if (code === 429) throw new Oops(502, 'ntfy is busy with other people on the same server. Make a free ntfy account and paste its token below.');
+  if (code === 401 || code === 403) throw new Oops(502, 'ntfy refused that token.');
+  if (code !== 200) throw new Oops(502, "ntfy didn't answer. Try again in a minute.");
 }

@@ -90,6 +90,7 @@ export function editEvent(o) {
     end: h('input', { type: 'time', value: toHHMM((e.start ?? 540) + (e.dur || 60)), 'aria-label': 'Ends' }),
     all: h('input', { type: 'checkbox', checked: e.start == null }),
     self: h('input', { type: 'checkbox', checked: e.self }),
+    loud: h('input', { type: 'checkbox', checked: Boolean(e.loud) }),
     step: h('input', { value: e.step ?? '', placeholder: 'Something under two minutes', maxLength: 200 }),
     notes: h('textarea', { rows: 2, maxLength: 2000 }),
     repeat: h('select', { 'aria-label': 'Repeat' }, [['', "Doesn't repeat"], ['daily', 'Every day'], ['weekly', 'Every week'], ['2', 'Every 2 weeks'], ['monthly', 'Every month'], ['yearly', 'Every year']].map(([v, t]) => h('option', { value: v }, t))),
@@ -130,7 +131,7 @@ export function editEvent(o) {
     f.title, tags,
     h('div.line', {}, f.date, times, h('label.check', {}, f.all, 'All day')),
     h('div.line', {}, f.repeat, f.alert, wdays, until), which,
-    h('label.check', {}, f.self, "I have to start this myself"), stepRow,
+    h('div.line', {}, h('label.check', {}, f.self, "I have to start this myself"), h('label.check', {}, f.loud, 'Ring like an alarm')), stepRow,
     h('label.field', {}, h('span', {}, 'Notes'), f.notes), warn,
     h('div.row.end', {}, h('button', { type: 'button', onclick: closeSheet }, 'Cancel'), h('button.primary', {}, 'Save')));
 
@@ -149,7 +150,7 @@ export function editEvent(o) {
       if (f.until.value) repeat.until = f.until.value;
     }
     const one = which && $('input:checked', which).value === 'one';
-    const set = { title, tag, date, start, dur: all ? 0 : ((end - start + 1440) % 1440) || 1440, days: all ? e.days || 1 : 1, self: f.self.checked, step: f.step.value.trim(), notes: f.notes.value.trim(), alert: f.alert.value === '' ? null : +f.alert.value };
+    const set = { title, tag, date, start, dur: all ? 0 : ((end - start + 1440) % 1440) || 1440, days: all ? e.days || 1 : 1, self: f.self.checked, step: f.step.value.trim(), notes: f.notes.value.trim(), loud: f.loud.checked, alert: f.alert.value === '' ? null : +f.alert.value };
     if (old?.repeat && !one) { // keep the series where it began, shifted by however far this day was dragged
       first = addDays(old.date, diffDays(o.date, date));
       if (repeat?.freq === 'weekly' && date !== o.date && old.repeat.days?.length === 1 && days.size === 1) repeat.days = [dow(date)];

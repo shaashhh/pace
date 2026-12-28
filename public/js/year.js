@@ -52,19 +52,18 @@ function draw() {
   if (!wall) return;
   fill(document.querySelector('#title'), h('strong', {}, String(year)));
   const first = makeDate(year, 1, 1), n = daysInMonth(year, 2) === 29 ? 366 : 365, now = feltDay(), days = new Map(all('day').map((d) => [d.date, d])), red = settings().redDays;
-  const w = wall.clientWidth, hh = wall.clientHeight, gap = w < 600 ? 3 : 5, phone = w < 600;
-  const { size, cols } = phone ? { cols: 15, size: (w - gap * 14) / 15 } : fit(n, w, hh, gap);
+  const w = wall.clientWidth, hh = wall.clientHeight, gap = 2, phone = w < 600;
+  const { size, cols } = phone ? { cols: 16, size: (w - gap * 15) / 16 } : fit(n, w, hh, gap);
   wall.style.gridTemplateColumns = `repeat(${cols}, ${Math.floor(size * 100) / 100}px)`; wall.style.gap = gap + 'px';
   wall.style.gridAutoRows = Math.floor(size * 100) / 100 + 'px';
   const tally = { good: 0, ok: 0, bad: 0 };
   fill(wall, ...Array.from({ length: n }, (_, i) => {
     const date = addDays(first, i), d = days.get(date), p = parts(date), mood = d?.mood ?? (red && date < now && date >= (settings().from ?? now) ? 'bad' : null);
     if (d?.mood) tally[d.mood]++;
-    const say = `${p.d} ${MONTHS[p.m - 1]}`, what = d?.mood ? MOODS[d.mood].name + (d.note ? `. ${d.note}` : '') : date > now ? 'Not yet' : 'Unmarked';
+    const say = `${DAY_NAMES[dow(date)].slice(0, 3)} ${p.d} ${MONTHS[p.m - 1]}`, what = d?.mood ? MOODS[d.mood].name + (d.note ? `. ${d.note}` : '') : date > now ? 'Not yet' : 'Unmarked';
     return h('button.sq', { class: [mood ? 'on' : '', date === now ? 'now' : date > now ? 'ahead' : '', fresh ? 'in' : ''].join(' '), 'aria-label': `${say}, ${what}`,
       style: { '--c': mood ? MOODS[mood].color : null, '--i': `${(i % cols) * 9 + Math.floor(i / cols) * 22}ms` }, onclick: () => { hideTip(); openDay(date); },
-      onpointermove: (e) => showTip(e.clientX, e.clientY, say, what), onfocus: (e) => { if (e.currentTarget.matches(':focus-visible')) { const r = e.currentTarget.getBoundingClientRect(); showTip(r.left + size / 2, r.top, say, what); } }, onblur: hideTip },
-    p.d === 1 && h('span', {}, MONTHS[p.m - 1].slice(0, 3)));
+      onpointermove: (e) => showTip(e.clientX, e.clientY, say, what), onfocus: (e) => { if (e.currentTarget.matches(':focus-visible')) { const r = e.currentTarget.getBoundingClientRect(); showTip(r.left + size / 2, r.top, say, what); } }, onblur: hideTip });
   }));
   const marked = tally.good + tally.ok + tally.bad, gone = Math.max(0, Math.min(n, diffDays(first, now)));
   fill(side, ...Object.entries(MOODS).map(([k, m]) => h('div', { style: { '--c': m.color } }, h('i'), h('b', {}, String(tally[k])), h('span', {}, m.name))),

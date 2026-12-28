@@ -2,7 +2,7 @@
 import { $, closeSheet, embers, fill, h, icon, narrow, reduced, sheet, toast } from './ui.js';
 import { all, get, patch, put, remove, undoable } from './store.js';
 import { slots } from './plan.js';
-import { clock, dayLabel, today } from './time.js';
+import { clock, dayLabel, feltDay, today } from './time.js';
 import { guessTag, TAGS } from './tags.js';
 import { random } from './scene.js';
 import { startFocus } from './focus.js';
@@ -22,16 +22,30 @@ function pull() {
   edges = all('link').filter((l) => ids.has(l.a) && ids.has(l.b));
   for (const n of nodes) {
     const p = pts.get(n.id);
-    if (p) { if (p.n.weight !== n.weight) heat = Math.max(heat, 0.5); p.n = n; if (p !== drag?.p && n.x != null && (n.x !== p.sx || n.y !== p.sy)) { p.x = p.sx = n.x; p.y = p.sy = n.y; } continue; }
+    if (p) { if (p.n.weight !== n.weight) heat = Math.max(heat, 0.5); p.n = n; if (p !== drag?.p && !tree && n.x != null && (n.x !== p.sx || n.y !== p.sy)) { p.x = p.sx = n.x; p.y = p.sy = n.y; } continue; }
     const r = random(n.id), l = edges.find((e) => (e.a === n.id && pts.has(e.b)) || (e.b === n.id && pts.has(e.a))), near = l && pts.get(l.a === n.id ? l.b : l.a), a = r() * 6.283;
     pts.set(n.id, { n, x: n.x ?? (near ? near.x + Math.cos(a) * 90 : (r() - 0.5) * 380), y: n.y ?? (near ? near.y + Math.sin(a) * 90 : (r() - 0.5) * 280), sx: n.x, sy: n.y, vx: 0, vy: 0, ph: r() * 6.283, born: performance.now() });
     heat = 1;
   }
   const now = edges.map((e) => e.id).join();
   if (now !== seen) { seen = now; heat = Math.max(heat, 0.7); }
+  if (tree) { plant(); heat = 1; }
 }
 const near = (id) => new Set(edges.flatMap((e) => (e.a === id ? [e.b] : e.b === id ? [e.a] : [])));
 const linkOf = (a, b) => edges.find((e) => (e.a === a && e.b === b) || (e.a === b && e.b === a));
+
+/* ---------- the tree: heaviest at the top, what feeds it below ---------- */
+let tree = localStorage.getItem('pace-tree') === '1';
+function plant() {
+  const left = new Set(pts.keys()), weight = (id) => (pts.get(id).n.weight || 3) * 10 + near(id).size; let x = 0;
+  while (left.size) {
+    const top = [...left].sort((a, b) => weight(b) - weight(a))[0], kids = new Map([[top, []]]), depth = new Map([[top, 0]]), line = [top]; left.delete(top);
+    while (line.length) { const id = line.shift(); for (const k of [...near(id)].filter((k) => left.has(k)).sort((a, b) => weight(b) - weight(a))) { left.delete(k); kids.get(id).push(k); kids.set(k, []); depth.set(k, depth.get(id) + 1); line.push(k); } }
+    const set = (id) => { const c = kids.get(id), p = pts.get(id); c.forEach(set); p.tx = c.length ? (pts.get(c[0]).tx + pts.get(c.at(-1)).tx) / 2 : (x += 138); p.ty = depth.get(id) * 138; p.up = null; c.forEach((k) => { pts.get(k).up = id; }); };
+    set(top); x += 46;
+  }
+}
+const settle = () => { let busy = 0; for (const p of pts.values()) { const dx = p.tx - p.x, dy = p.ty - p.y; p.x += dx * 0.13; p.y += dy * 0.13; busy = Math.max(busy, Math.abs(dx), Math.abs(dy)); } heat = busy > 0.4 ? 1 : 0; };
 
 /* ---------- movement ---------- */
 function push() {
@@ -55,14 +69,14 @@ function fitAll() {
 }
 
 /* ---------- drawing ---------- */
-const place = (p, t) => { const s = reduced() || p === drag?.p ? 0 : 1; return [p.x + Math.sin(t / 2600 + p.ph) * 3 * s, p.y + Math.cos(t / 3100 + p.ph * 2) * 3.4 * s]; };
+const place = (p, t) => { const s = reduced() || tree || p === drag?.p ? 0 : 1; return [p.x + Math.sin(t / 2600 + p.ph) * 3 * s, p.y + Math.cos(t / 3100 + p.ph * 2) * 3.4 * s]; };
 let last = 0;
 function frame(t) {
   raf = 0;
   if (!canvas) return;
   if (heat > 0 || drag || t - last > 30) {
     last = t;
-    if (heat > 0) { push(); if (!view.touched) fitAll(); }
+    if (heat > 0) { tree ? settle() : push(); if (!view.touched) fitAll(); }
     paint(t);
   }
   if (!document.hidden && !(reduced() && heat <= 0 && !drag)) raf = requestAnimationFrame(frame);
@@ -81,9 +95,11 @@ function paint(t) {
     const A = hex(color(pts.get(e.a).n)), B = hex(color(pts.get(e.b).n)), g = ctx.createLinearGradient(...a, ...b), o = on ? 0.95 : friends ? 0.12 : 0.36;
     g.addColorStop(0, `rgba(${A},${o})`); g.addColorStop(1, `rgba(${B},${o})`);
     ctx.strokeStyle = g; ctx.lineWidth = (on ? 2.2 : 1.4) / Math.sqrt(view.k);
-    const mx = (a[0] + b[0]) / 2 + (b[1] - a[1]) * 0.07, my = (a[1] + b[1]) / 2 - (b[0] - a[0]) * 0.07;
-    ctx.beginPath(); ctx.moveTo(...a); ctx.quadraticCurveTo(mx, my, ...b); ctx.stroke();
-    if (on && !reduced()) { const u = (t / 1500 + e.id.length) % 1, v = e.a === lit ? u : 1 - u, q = (i) => (1 - v) ** 2 * a[i] + 2 * v * (1 - v) * [mx, my][i] + v * v * b[i]; ctx.fillStyle = '#ffe2bd'; ctx.beginPath(); ctx.arc(q(0), q(1), 2, 0, 7); ctx.fill(); }
+    const mx = (a[0] + b[0]) / 2 + (b[1] - a[1]) * 0.07, my = (a[1] + b[1]) / 2 - (b[0] - a[0]) * 0.07, own = tree && (pts.get(e.a).up === e.b || pts.get(e.b).up === e.a);
+    ctx.beginPath(); ctx.moveTo(...a);
+    if (own) { const m = (a[1] + b[1]) / 2; ctx.bezierCurveTo(a[0], m, b[0], m, ...b); } else ctx.quadraticCurveTo(mx, my, ...b);
+    ctx.stroke();
+    if (on && !own && !reduced()) { const u = (t / 1500 + e.id.length) % 1, v = e.a === lit ? u : 1 - u, q = (i) => (1 - v) ** 2 * a[i] + 2 * v * (1 - v) * [mx, my][i] + v * v * b[i]; ctx.fillStyle = '#ffe2bd'; ctx.beginPath(); ctx.arc(q(0), q(1), 2, 0, 7); ctx.fill(); }
   }
   if (linking && sel && cursor) { const a = at.get(sel); ctx.setLineDash([5, 6]); ctx.strokeStyle = '#ffb867'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...cursor); ctx.stroke(); ctx.setLineDash([]); }
   for (const [id, p] of pts) {
@@ -117,7 +133,7 @@ function hands() {
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (fingers.size > 1) { drag = null; return; }
-    const id = hit(e), [x, y] = world(e), p = id && pts.get(id);
+    const id = hit(e), [x, y] = world(e), p = id && !tree && pts.get(id);
     drag = { id, p, dx: p ? p.x - x : 0, dy: p ? p.y - y : 0, x: e.clientX, y: e.clientY, moved: false };
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -168,7 +184,7 @@ function weigh(read, write) {
   const el = h('div.weigh', { role: 'radiogroup', 'aria-label': 'How much it matters' }), draw_ = () => fill(el, ...[1, 2, 3, 4, 5].map((w) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(read() === w), 'aria-label': WORDS[w - 1], class: w <= read() ? 'on' : '', style: { '--w': w }, onclick: () => { write(w); draw_(); } }, h('i'))), h('span', {}, WORDS[read() - 1]));
   draw_(); return el;
 }
-function hint() { const el = $('.maphint'); if (el) el.textContent = linking ? 'Tap the one it connects to' : narrow() ? 'Drag, pinch, tap' : 'Drag things around. Double-click empty space to add.'; }
+function hint() { const el = $('.maphint'); if (el) el.textContent = linking ? 'Tap the one it connects to' : narrow() ? 'Drag, pinch, tap' : tree ? 'What matters most is on top. What feeds it hangs below.' : 'Drag things around. Double-click empty space to add.'; }
 
 function drawPanel() {
   if (!panel) return;
@@ -188,7 +204,7 @@ function drawPanel() {
     weigh(() => get(n.id)?.weight || 3, (w) => save({ weight: w })),
     h('div.tags', { role: 'radiogroup', 'aria-label': 'Colour' }, Object.entries(TAGS).map(([k, t]) => h('button', { role: 'radio', 'aria-checked': String(n.tag === k), style: { '--c': t.color }, onclick: () => { save({ tag: k }); dirtyPanel = true; } }, h('i.dot'), t.name))), note,
     kin.length > 0 && h('div.kin', {}, h('span.dim', {}, 'Connected to'), kin.map((k) => h('button.link', { onclick: () => choose(k.id) }, k.title))),
-    h('div.row', {}, h('button.primary', { onclick: () => add({ parent: n.id }) }, icon('plus'), 'Branch'), h('button', { onclick: () => { linking = true; hint(); if (narrow()) panel.classList.remove('open'); } }, 'Link'), h('button', { onclick: () => block(n) }, 'Give it time')),
+    h('div.row', {}, h('button.primary', { onclick: () => add({ parent: n.id }) }, icon('plus'), 'Branch'), h('button', { onclick: () => { linking = true; hint(); if (narrow()) panel.classList.remove('open'); } }, 'Link'), h('button', { onclick: () => block(n) }, 'Give it time'), h('button', { onclick: () => { if (all('dump').filter((x) => x.today === feltDay() && !x.done).length >= 3) return toast('Today already has three. Finish one first.'); toast('On today’s three.', undoable(() => put('dump', { text: n.title, tag: n.tag, today: feltDay(), at: Date.now() }))); } }, 'Do today')),
     h('footer', {}, h('button.link', { onclick: () => startFocus({ title: n.title, tag: n.tag, step: 'The smallest piece of this. Which one?', guess: 25, date: today() }) }, 'Start now'), h('button.link', { onclick: (e) => { if (!n.done) embers(e.currentTarget, color(n)); toast(n.done ? 'Back on.' : 'Done. That one is behind you.', undoable(() => save({ done: !n.done }))); dirtyPanel = true; } }, n.done ? 'Not done' : 'Done'),
       h('button.link.warn', { onclick: () => { const undo = undoable(() => { edges.filter((e) => e.a === n.id || e.b === n.id).forEach((e) => remove(e.id)); remove(n.id); }); choose(null); toast('Gone.', undo); } }, 'Delete')));
 }
@@ -199,7 +215,7 @@ function block(n) {
 
 /* ---------- window ---------- */
 function mount(el, bar) {
-  bar.append(h('h1', { id: 'title' }, h('strong', {}, 'Priorities')), h('button.pillbtn', { onclick: () => add() }, icon('plus'), 'New'), h('button.pillbtn.quiet', { onclick: () => { view.touched = false; heat = Math.max(heat, 0.05); fitAll(); wake(); } }, 'Fit'));
+  bar.append(h('h1', { id: 'title' }, h('strong', {}, 'Priorities')), h('button.pillbtn', { onclick: () => add() }, icon('plus'), 'New'), h('div.seg', { role: 'group', 'aria-label': 'Layout' }, [['Web', false], ['Tree', true]].map(([t, v]) => h('button', { 'data-tree': String(v), 'aria-pressed': String(tree === v), onclick: () => { tree = v; localStorage.setItem('pace-tree', v ? '1' : '0'); document.querySelectorAll('[data-tree]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tree === String(v)))); if (!v) for (const p of pts.values()) if (p.n.x != null) { p.x = p.n.x; p.y = p.n.y; } view.touched = false; heat = 1; pull(); hint(); wake(); } }, t))), h('button.pillbtn.quiet', { onclick: () => { view.touched = false; heat = Math.max(heat, 0.05); fitAll(); wake(); } }, 'Fit'));
   canvas = h('canvas', { role: 'img', 'aria-label': 'Map of priorities. The list beside it has the same items.' }); ctx = canvas.getContext('2d');
   box = h('div.blank.over', { hidden: true }, h('h2', {}, 'What are you actually after?'), h('p.dim', {}, 'Put the big thing in the middle. Then ask what feeds it.'), ['CGPA above 9', 'Get fit', 'Learn CAD properly', 'Sleep like a person'].map((s) => h('button.sample', { onclick: () => put('node', { title: s, weight: 4, tag: guessTag(s), note: '', done: false, at: Date.now() }) }, s)));
   panel = h('aside.mapside'); el.append(h('div.map', {}, canvas, h('p.maphint'), box), panel);

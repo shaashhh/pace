@@ -9,17 +9,22 @@ plain words, and keep it that way.
 - Each window registers itself in `nav.js` with `mount`, `draw` and `leave`. `home.js` is the
   main one. Use `fill(el, ...)` from `ui.js` to redraw, never `replaceChildren` with lists.
 - Write through `put`, `patch`, `remove` in `store.js`; wrap in `undoable` and offer Undo.
+- Alarms: `public/js/alarms.js` decides what is due for both sides; the server rings the phone
+  through ntfy (`src/push.js`), the open app rings by itself (`ring.js`). Loud ones repeat until
+  `answered` is written in that day's `log`.
+- Personal details live in the owner's data (Settings, You), never in this repository.
 - AI output only ever becomes "actions", checked in `actions.js`, previewed, then confirmed.
 - Times are minutes after midnight in the owner's local time; dates are "YYYY-MM-DD".
 - **After any change in `public/`, run `npm run stamp`** or devices keep the old version. New
   files in `public/js` also go in `SHELL` in `sw.js`. A test checks both.
-- Habits and day colours turn over at 5am (`feltDay`), because the owner is up late.
+- Habits and day colours turn over at 4am (`feltDay`), because the owner is up late.
 
 Design: dark room, one lamp. Bright colour is only for what matters right now.
 Voice: calm, dry, short. No guilt, no exclamation marks, no snooze button anywhere.
 
-The walk at the top of the calendar (`scene.js`) is the signature: a new ridge each day, one
-person with a lamp standing at the current time, a lantern per event. Mood colours were
+`peak.js` paints the mountain behind everything, by the hour; on Today the climber's height is
+the share of today that is done. `scene.js` is the ridge on the calendar: one person with a
+lamp standing at the current time, a lantern per event. Headings are Fraunces, numbers Doto. Mood colours were
 picked to stay apart for colour-blind eyes; unmarked days stay dark unless switched on.
 
 Checks: `npm test`. With `npm run dev` running on an empty database: `npm run test:e2e`.

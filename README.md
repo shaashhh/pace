@@ -1,6 +1,6 @@
 # Pace
 
-A quiet planner for one person: calendar, habits, a map of priorities, a wall of day
+A quiet planner for one person: today, calendar, goals, habits, a map of priorities, a wall of day
 colours, notes and lists, insights, reminders, a chat that turns messy sentences into
 all of those, and a Start button that asks for five minutes.
 
@@ -28,6 +28,11 @@ like "yoga 4-5pm every tuesday this month" still work.
 
 The key is stored in your database and never sent back to a browser. Never put it in
 this repository.
+
+## Loud alarms (optional)
+
+The clock button on Today. A web page cannot ring a sleeping phone, so Pace asks the free
+[ntfy](https://ntfy.sh) app to. The steps are on that screen. ntfy sees the alarm's name.
 
 ## Install it
 

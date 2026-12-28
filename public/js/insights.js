@@ -1,10 +1,10 @@
 // What the numbers say, in plain words first.
 import { fill, h } from './ui.js';
 import { all } from './store.js';
-import { dayOf, events, habitDays, habits, isPast, sessionFor, truth } from './plan.js';
+import { dayOf, events, habitDays, habits, isPast, logOf, sessionFor, truth } from './plan.js';
 import { addDays, clock, dayLabel, expand, feltDay, length, parts, today } from './time.js';
 import { MOODS, TAGS } from './tags.js';
-import { columns, figure, hideTip, rowsChart } from './charts.js';
+import { columns, figure, hideTip, line, rowsChart } from './charts.js';
 import { register } from './nav.js';
 
 let root, days = 30;
@@ -33,6 +33,7 @@ function draw() {
   const f = (k) => { const l = moods.filter((d) => d.mood === k).map((d) => per.get(d.date) ?? 0); return l.length >= 3 ? mid(l) : null; }, g = f('good'), b = f('bad');
   if (g != null && b != null && g > b + 10) say.push([length(g), `of focus on a typical good day. On rough ones, ${length(b)}. It may run either way round.`]);
 
+  const short = (d) => `${parts(d).d}/${parts(d).m}`, logged = [['sleep', 'Sleep', 12, '#a99bea'], ['screen', 'Screen time', 14, '#f08a6c']].map(([k, name, max, color]) => { const v = range.map((d) => logOf(d)[k]); return v.filter((x) => x != null).length >= 3 && figure(name, 'Hours a day, where you logged it.', line(range.map((d, i) => ({ label: short(d), value: v[i] ?? null, tip: dayLabel(d) })), { max, ticks: [0, max / 2, max], fmt: (x) => `${x}h`, color, name, none: 'Not logged' }), ['Day', 'Hours'], range.map((d, i) => [dayLabel(d), v[i]]).filter((r) => r[1] != null).reverse()); }).filter(Boolean);
   const tile = (big, small) => h('div.stat', {}, h('b', {}, big), h('span', {}, small));
   fill(root, 
     h('div.stats', {}, tile(length(sum(done)), 'of real focus'), tile(mine.length ? `${Math.round((began / mine.length) * 100)}%` : 'None yet', 'of your blocks started'), tile(hd ? `${Math.round((hx / hd) * 100)}%` : 'None yet', 'of habits done'), tile(moods.length ? `${moods.filter((d) => d.mood === 'good').length} of ${moods.length}` : 'None yet', 'marked days were good')),
@@ -43,6 +44,7 @@ function draw() {
       figure('Where the time went', null, rowsChart(kinds.map(([k, v]) => ({ label: TAGS[k].name, color: TAGS[k].color, bars: [{ value: v, text: length(v), tip: TAGS[k].name, color: 'var(--lamp)' }] })))),
       pairs.length > 0 && figure('Guess and real', 'Typical block, every time you pressed Done.', h('div', {}, h('ul.legend.flat', {}, h('li', {}, h('i', { style: { background: '#6b6760' } }), 'You guessed'), h('li', {}, h('i', { style: { background: 'var(--lamp)' } }), 'It took')),
         rowsChart(pairs.map(([k, l]) => ({ label: TAGS[k].name, bars: [{ value: mid(l.map((s) => s.guess)), text: length(mid(l.map((s) => s.guess))), tip: 'You guessed', color: '#6b6760' }, { value: mid(l.map((s) => s.actual)), text: length(mid(l.map((s) => s.actual))), tip: 'It took', color: 'var(--lamp)' }] })))))) : '',
+    logged.length ? h('div.chartgrid', {}, logged) : '',
     moods.length > 0 ? h('div.strip7', { 'aria-label': 'Days' }, range.map((d) => { const m = dayOf(d)?.mood; return h('i', { title: `${dayLabel(d)}${m ? `, ${MOODS[m].name}` : ''}`, style: m ? { background: MOODS[m].color } : {} }); })) : '');
 }
 register('insights', { mount, draw, leave: () => { root = null; hideTip(); } });

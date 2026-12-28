@@ -15,16 +15,16 @@ async function device(o) {
   p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/40[139]/.test(m.text()) && errors.push(m.text()));
   await p.clock.install({ time: at }); await p.goto(U); return p;
 }
-const shot = async (p, n) => { if (SHOTS) { await p.clock.runFor(1500); await p.waitForTimeout(350); await p.screenshot({ path: `${SHOTS}/${n}.png` }); } };
+const shot = async (p, n) => { if (SHOTS) { await p.clock.runFor(1500); await p.waitForTimeout(250); await p.screenshot({ path: `${SHOTS}/${n}.png` }); } };
 const p = await device({ viewport: { width: 1440, height: 900 } });
 await p.getByLabel('Passphrase', { exact: true }).fill('correct horse'); await p.getByLabel('Passphrase again').fill('correct horse'); await p.keyboard.press('Enter'); await p.waitForSelector('.app');
-const win = (pg, k) => pg.locator(`[data-window=${k}]`).click(), say = async (t) => { if (!(await p.locator('#say').isVisible())) await p.locator('.fab').click(); await p.locator('#say').fill(t); await p.locator('#say').press('Enter'); };
+const win = async (pg, k) => { const b = pg.locator(`.rail [data-window=${k}]`); if (await b.isVisible()) return b.click(); await pg.locator('.morebtn').click(); await pg.locator(`dialog [data-window=${k}]`).click(); }, say = async (t) => { if (!(await p.locator('#say').isVisible())) await p.locator('.fab').click(); await p.locator('#say').fill(t); await p.locator('#say').press('Enter'); };
 await win(p, 'habits'); await shot(p, 'w0-habits-empty'); await win(p, 'graph'); await shot(p, 'w0-graph-empty'); await win(p, 'insights'); await win(p, 'year'); await win(p, 'notes');
 
 // by hand
 await win(p, 'habits'); await p.getByRole('button', { name: 'New habit' }).click(); await p.getByLabel('Name').fill('Glass of water'); await p.getByLabel('How many', { exact: true }).fill('3'); await p.getByRole('button', { name: 'Save' }).click();
-for (let i = 1; i <= 3; i++) { await p.locator('.habit .ringbtn').click(); await p.locator(`.habit .ringbtn[aria-label$="${i} of 3"]`).waitFor(); }
-await p.locator('.habit .ringbtn.full').waitFor(); step('habit: made, counted up, done');
+for (let i = 1; i <= 3; i++) { await p.locator('.plotrow .now').click(); if (i < 3) await p.locator('.plotrow .now.part').waitFor(); }
+await p.locator('.plotrow .now.done').waitFor(); step('habit: made, counted up, done');
 await p.locator('#mood button').first().click(); await p.locator('#mood [aria-pressed=true]').waitFor(); await win(p, 'year'); await p.locator('.sq.now.on').waitFor();
 assert.ok([365, 366].includes(await p.locator('.sq').count())); await p.locator('.sq.now').click(); await p.getByLabel('One line about the day').fill('Started pace'); await p.getByRole('button', { name: 'So-so' }).last().click(); await p.locator('.sq[aria-label*="So-so. Started pace"]').waitFor(); step('day coloured, note kept, shows on the wall');
 await win(p, 'graph'); await p.getByRole('button', { name: 'CGPA above 9' }).click(); await p.locator('.ranks button', { hasText: 'CGPA' }).click(); await p.getByRole('button', { name: 'Branch' }).click(); await p.getByLabel('Name').last().fill('Solid Mechanics'); await p.getByRole('button', { name: 'Add', exact: true }).click(); await p.locator('.kin').getByText('CGPA above 9').waitFor(); step('priority map: node, branch, link');
@@ -33,6 +33,15 @@ await win(p, 'graph'); await p.getByRole('button', { name: 'CGPA above 9' }).cli
   for (let y = 60; y < box.height && !found; y += 14) for (let x = 60; x < box.width && !found; x += 14) { await p.mouse.move(box.x + x, box.y + y); if (await p.evaluate(() => document.querySelector('.map canvas').style.cursor === 'pointer')) { await p.mouse.down(); await p.mouse.move(box.x + x + 60, box.y + y + 30, { steps: 4 }); await p.mouse.up(); found = true; } }
   assert.ok(found); const n = await p.evaluate(async () => (await import('/js/store.js')).all('node').filter((x) => x.x != null).length); assert.equal(n, 1); void q; step('priority map: dragging keeps its place'); }
 await win(p, 'notes'); await p.getByRole('button', { name: 'List' }).click(); await p.getByLabel('Title').fill('Exam bag'); await p.getByLabel('Item').fill('Calculator'); await p.keyboard.press('Enter'); await p.getByLabel('Item').last().fill('ID card'); await p.keyboard.press('Escape'); await p.locator('.note li').nth(1).waitFor(); await p.locator('.note .tick').first().click(); await p.getByText('1 left').waitFor(); step('list: made, saved by closing, ticked');
+
+// goals, today, alarms
+await win(p, 'goals'); await p.getByRole('button', { name: 'Scroll less' }).click(); await p.getByLabel('Step', { exact: true }).fill('Delete one app for a day'); await p.getByLabel('Measured by').selectOption('screen'); await p.getByLabel('From', { exact: true }).fill('7'); await p.getByLabel('To', { exact: true }).fill('3'); await p.getByRole('button', { name: 'Save' }).click(); await p.locator('.goal').getByText('Delete one app for a day').waitFor();
+await win(p, 'today'); { const d = p.locator('[data-card=screen] .dial'); await d.focus(); for (let i = 0; i < 10; i++) await p.keyboard.press('ArrowRight'); await p.clock.runFor(900); }
+assert.equal(await p.evaluate(async () => (await import('/js/plan.js')).logOf((await import('/js/time.js')).feltDay()).screen), 5); await win(p, 'goals'); await p.getByText('5h lately').waitFor(); await p.locator('.goal .gring').getByText('50%').waitFor(); step('goal follows the screen-time log by itself');
+await win(p, 'today'); await p.locator('.glassbtn').click(); await p.locator('[data-card=water] .num3').getByText('1').waitFor(); await p.getByLabel('Add to today').fill('Finish unit 2 sums'); await p.keyboard.press('Enter'); await p.locator('.sheetpad .item', { hasText: 'Finish unit 2 sums' }).locator('.tick').click(); await p.locator('.sheetpad .item.done').waitFor(); await p.getByLabel('A good thing').fill('Laughed at a bad joke'); await p.keyboard.press('Enter'); await p.getByText('1 in the jar').waitFor(); step('today: water, the three, something good');
+await p.getByRole('button', { name: 'Alarms' }).click(); await p.getByRole('button', { name: 'Add a wake-up' }).click(); await p.locator('.alarm').waitFor(); await p.getByText(/^pace-[0-9a-f]{32}$/).waitFor(); await p.keyboard.press('Escape');
+await p.evaluate(async () => { const s = await import('/js/store.js'), T = await import('/js/time.js'); s.patch('wake', { time: T.nowMin() + 1 }); }); await p.clock.runFor(80000); await p.locator('.ringing').waitFor(); await shot(p, 'w0-ringing'); await p.getByRole('button', { name: "I'm up" }).click();
+assert.ok(await p.evaluate(async () => (await import('/js/plan.js')).logOf((await import('/js/time.js')).today()).answered.includes('wake'))); await p.clock.runFor(200000); assert.equal(await p.locator('.ringing').count(), 0); step('alarm rings, is answered, stays quiet');
 
 // through the assistant
 execFileSync('npx', ['wrangler', 'd1', 'execute', 'pace-db', '--local', '--persist-to', process.env.STATE, '--command', `INSERT OR REPLACE INTO meta (k,v) VALUES ('ai','{"provider":"openai","model":"m","baseUrl":"http://localhost:9997","key":"sk-test1234"}')`], { stdio: 'pipe' });
@@ -55,19 +64,30 @@ await p.evaluate(async () => {
   const cg = s.all('node').find((n) => n.title.startsWith('CGPA')).id, add = (title, weight, tag, to) => { const id = s.put('node', { title, weight, tag, note: '', done: false, at: Date.now() }); if (to) s.put('link', { a: to, b: id }); return id; };
   s.patch(cg, { weight: 5, x: null, y: null }); add('Statistics', 4, 'exam', cg); const me = add('Good engineer', 5, 'project'); s.put('link', { a: me, b: cg }); const cad = add('Learn CAD', 3, 'project', me); add('Internship', 4, 'project', me); add('Portfolio', 2, 'project', cad); const fit = add('Get fit', 3, 'body'); add('Gym 3x', 2, 'body', fit); const sl = add('Sleep like a person', 4, 'life', fit); add('Phone out of the room', 3, 'life', sl); s.put('link', { a: sl, b: cg });
   s.put('note', { title: 'Laplace, the short version', body: 'L{1} = 1/s\nL{t^n} = n!/s^(n+1)\nL{e^at} = 1/(s-a)\n\nShift first, then look it up.', items: [], pinned: true, at: Date.now() }); s.put('note', { title: '', body: 'Ask Rohan about the metrology drawing sheets.', items: [], at: Date.now() - 1 }); ['Return library book', 'Call home', 'Fix cycle brakes'].forEach((x, i) => s.put('dump', { text: x, tag: 'life', at: Date.now() - i }));
+  s.put('goal', { title: 'Actually learn my course', why: 'To understand it, not just survive it.', emoji: '', tag: 'study', by: null, steps: [{ t: 'Explain one Statistics idea without notes', done: true }, { t: 'Find one real machine that uses solid mechanics', done: false }, { t: 'Watch one good thermo video that is not for the exam', done: false }], habits: ['walk'], done: false, at: old, moved: old });
+  s.put('goal', { title: 'Beat last year', why: '', emoji: '', tag: 'exam', by: T.addDays(t, 30), steps: ['Statistics', 'Environment', 'Solid mechanics', 'Thermodynamics'].map((x, i) => ({ t: x, by: T.addDays(t, 14 + i * 4), done: i < 1 })), habits: [], done: false, at: old + 1, moved: Date.now() }); s.put('goal', { title: 'Enjoy my own life', why: 'It is allowed.', emoji: '', tag: 'people', by: null, steps: [{ t: 'Play one song and do nothing else', done: false }], habits: [], done: false, at: old + 2, moved: Date.now() });
+  for (let i = 1; i < 30; i++) { const d = T.addDays(t, -i); s.put('log', { ...s.get('l-' + d), date: d, sleep: 5 + Math.round(r() * 8) / 2, screen: 5 + Math.round(r() * 10) / 2, water: 2 + Math.floor(r() * 6), moves: r() < 0.4 ? [{ type: 'Gym', mins: 40 }] : [] }, 'l-' + d); }
+  s.setSettings({ name: 'Sam' }); s.put('learn', { text: 'Laplace turns calculus into algebra.', title: 'Statistics', date: T.addDays(t, -3), level: 1, next: t, at: old }); s.put('joy', { text: 'Chai with Rohan after the lab', date: T.addDays(t, -2), at: old }); s.put('dump', { text: 'Reply to the metrology group', tag: 'people', today: t, at: Date.now() });
   await s.sync();
 });
 await p.locator('.talk').getByRole('button', { name: 'Close' }).click();
-for (const k of ['calendar', 'habits', 'graph', 'year', 'notes', 'insights']) { await win(p, k); if (k === 'year') await p.waitForTimeout(1100); if (k === 'graph') await p.clock.runFor(4000); await shot(p, `w1-${k}`); }
-await p.locator('[data-window=calendar]').click(); await p.locator('.lantern').first().waitFor(); assert.ok(await p.locator('.lantern').count() >= 4); await p.locator('.words .primary').click(); await p.clock.runFor(90000); await shot(p, 'w1-focus'); step('lanterns and the walk');
+const laptop = async () => {
+for (const k of ['today', 'calendar', 'goals', 'habits', 'graph', 'year', 'notes', 'insights', 'talk']) { await win(p, k); if (k === 'year') await p.waitForTimeout(1100); if (k === 'graph') { await p.clock.runFor(4000); await p.getByRole('button', { name: 'Tree', exact: true }).click(); await p.clock.runFor(3000); await shot(p, 'w1-tree'); await p.getByRole('button', { name: 'Web', exact: true }).click(); await p.clock.runFor(4000); } if (k === 'habits') for (const v of ['Month', 'Year', 'Week']) { await p.locator(`[data-plot=${v.toLowerCase()}]`).click(); await shot(p, `w1-habits-${v}`); } await shot(p, `w1-${k}`); }
+await win(p, 'today'); await p.evaluate(() => { document.querySelector('#stage').scrollTop = 760; }); await shot(p, 'w1-today2');
+step('tree, week, month and year plots');
+await win(p, 'calendar'); await p.locator('.lantern').first().waitFor(); assert.ok(await p.locator('.lantern').count() >= 4); await p.locator('.words .primary').click(); await p.clock.runFor(90000); await shot(p, 'w1-focus'); step('lanterns and the walk');
 await p.getByRole('button', { name: 'Stop here' }).click();
 
-const m = await device({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await m.getByLabel('Passphrase').fill('correct horse'); await m.keyboard.press('Enter'); await m.waitForSelector('.lantern');
-for (const k of ['calendar', 'habits', 'graph', 'year', 'notes', 'insights']) {
-  await win(m, k); if (k === 'graph') await m.clock.runFor(4000); await shot(m, `w2-${k}`);
-  assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#stage').scrollWidth <= document.querySelector('#stage').clientWidth + 1), `${k} is wider than the phone`);
+};
+const phone = async () => {
+const m = await device({ viewport: { width: 412, height: 915 }, deviceScaleFactor: Number(process.env.DPR || 1), isMobile: true, hasTouch: true });
+await m.getByLabel('Passphrase').fill('correct horse'); await m.keyboard.press('Enter'); await m.waitForSelector('.tile');
+for (const k of ['today', 'calendar', 'goals', 'habits', 'graph', 'year', 'notes', 'insights', 'talk']) {
+  await win(m, k); if (k === 'graph') await m.clock.runFor(4000); await shot(m, `w2-${k}`); if (k === 'today') { await m.evaluate(() => { document.querySelector('#stage').scrollTop = 900; }); await shot(m, 'w2-today2'); }
+  assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#stage').scrollWidth <= document.querySelector('#stage').clientWidth + 1), `${k} is wider than the phone: ${await m.evaluate(() => [...document.querySelectorAll('#stage *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.pills, .asks, svg, .plotcard.year')).slice(0, 4).map((e) => e.className || e.tagName).join())}`);
 }
 step('every window fits a phone');
+};
+await Promise.all([laptop(), phone()]);
 assert.deepEqual(errors, []); step('no browser errors');
 await b.close(); mock.close();

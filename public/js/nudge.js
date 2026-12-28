@@ -6,6 +6,7 @@ import { expand, occursOn, today } from './time.js';
 import { MOODS, TAGS } from './tags.js';
 import { openWindow } from './nav.js';
 import { colorDay, openDay } from './year.js';
+import { handleRing } from './ring.js';
 import { moveIt, openEvent, shrink } from './event.js';
 import { showFocus, startFocus } from './focus.js';
 import { go } from './calendar.js';
@@ -36,7 +37,8 @@ export function checkNudges() {
 export function handle(go_) {
   if (!go_ || typeof go_ !== 'object') return;
   if (go_.kind === 'five') return showFocus();
-  if (go_.kind === 'habit') return openWindow('habits');
+  if (go_.kind === 'alarm') return handleRing(go_);
+  if (go_.kind === 'habit') return openWindow('today');
   if (go_.kind === 'day' && go_.date) return MOODS[go_.action] ? colorDay(go_.date, go_.action) : openDay(go_.date);
   const ev = go_.event && get(go_.event);
   if (!ev || !go_.date || !occursOn(ev, go_.date)) return;

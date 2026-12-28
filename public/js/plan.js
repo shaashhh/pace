@@ -111,14 +111,15 @@ export function since(h) {
   return all('mark').reduce((d, m) => (m.habit === h.id && m.n > 0 && m.date < d ? m.date : d), made);
 }
 /** Share of what was due that got done, day by day. null when nothing was due. */
-export function habitDays(list, days) {
+export function habitSpan(list, dates) {
   const from = new Map(list.map((h) => [h.id, since(h)])), end = feltDay();
-  return Array.from({ length: days }, (_, i) => addDays(end, i - days + 1)).map((date) => {
+  return dates.map((date) => {
     const due = list.filter((h) => isOn(h, date) && date >= from.get(h.id)), done = due.filter((h) => isDone(h, date)).length;
     if (date === end && done < due.length) return { date, due: done, done, share: null }; // today isn't over, so nothing is missed yet
     return { date, due: due.length, done, share: due.length ? done / due.length : null };
   });
 }
+export const habitDays = (list, days) => habitSpan(list, Array.from({ length: days }, (_, i) => addDays(feltDay(), i - days + 1)));
 
 /* ---------- days ---------- */
 export const dayId = (date) => `d-${date}`;
@@ -128,14 +129,68 @@ export function setDay(date, set) {
   put('day', { mood: null, note: '', ...old, date, ...set }, dayId(date));
 }
 
+/* ---------- the daily log ---------- */
+export const logOf = (date) => get(`l-${date}`) ?? {};
+export function setLog(date, set) { const { id, ...old } = logOf(date); put('log', { ...old, date, ...set }, `l-${date}`); }
+const STUDY = new Set(['study', 'exam', 'class']);
+/** Minutes studied: what the timer saw plus what was typed in. */
+export function studied(date) {
+  return (logOf(date).study ?? 0) + all('session').reduce((n, s) => n + (s.ended && s.outcome !== 'lost' && STUDY.has(s.tag) && feltDay(new Date(s.started)) === date ? s.actual || 0 : 0), 0);
+}
+export const moved = (date) => (logOf(date).moves ?? []).reduce((n, m) => n + m.mins, 0);
+
+/* ---------- goals ---------- */
+export const goals = () => all('goal').sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)) || (a.at ?? 0) - (b.at ?? 0));
+/** A measured goal can follow the daily log: the average of the last seven days that have a number. */
+export function measureNow(m) {
+  if (!m.from) return m.now;
+  const t = feltDay(), v = Array.from({ length: 14 }, (_, i) => addDays(t, -i)).map((d) => (m.from === 'study' ? studied(d) / 60 || null : logOf(d)[m.from])).filter((x) => x != null).slice(0, 7);
+  return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : m.now;
+}
+export function progress(g) {
+  if (g.done) return 1;
+  if (g.measure) return Math.max(0, Math.min(1, (measureNow(g.measure) - g.measure.start) / (g.measure.target - g.measure.start)));
+  return g.steps?.length ? g.steps.filter((s) => s.done).length / g.steps.length : 0;
+}
+export const nextStep = (g) => g.steps?.find((s) => !s.done) ?? null;
+/** Days since anything on this goal moved. */
+export function still(g) {
+  const h = (g.habits ?? []), marks = h.length ? all('mark').filter((m) => h.includes(m.habit) && m.n > 0).map((m) => m.date) : [];
+  const last = [today(new Date(g.moved ?? g.at ?? Date.now())), ...marks].sort().at(-1);
+  return Math.max(0, diffDays(last, today()));
+}
+
+/* ---------- the climb: only ever goes up ---------- */
+export const PEAKS = [[1478, 'Nandi Hills'], [1925, 'Mullayanagiri'], [2695, 'Anamudi'], [3810, 'Kedarkantha'], [5895, 'Kilimanjaro'], [8849, 'Everest']];
+export function climbed() {
+  const m = all('mark').filter((x) => x.n > 0).length * 10 + all('session').reduce((n, s) => n + (s.ended && s.outcome !== 'lost' ? 10 + (s.actual || 0) : 0), 0) + all('goal').reduce((n, g) => n + (g.steps ?? []).filter((s) => s.done).length * 25, 0) + (all('joy').length + all('learn').length) * 10;
+  const next = PEAKS.find(([h]) => h > m) ?? PEAKS.at(-1), past = PEAKS.filter(([h]) => h <= m).at(-1);
+  return { m, next, past };
+}
+export const three = () => all('dump').filter((x) => x.today === feltDay()).sort((a, b) => a.at - b.at);
+/** What today asks for: habits due, the three, and blocks they must start themselves. */
+export function dayCount() {
+  const t = feltDay(), h = habits().filter((x) => isOn(x, t)), b = expand(events(), t, t).filter((o) => o.ev.self && o.start != null), l = three();
+  const done = h.filter((x) => isDone(x, t)).length + b.filter((o) => sessionFor(o)?.ended).length + l.filter((x) => x.done).length;
+  return { done, all: h.length + b.length + l.length };
+}
+
+/* ---------- what you learned, coming back just before you forget it ---------- */
+const GAPS = [1, 3, 7, 16, 35];
+export const recall = () => all('learn').filter((x) => x.next && x.next <= feltDay()).sort((a, b) => (a.next < b.next ? -1 : 1))[0] ?? null;
+export const learnedNext = (level) => addDays(feltDay(), GAPS[Math.min(level, GAPS.length - 1)]);
+export const addLearned = (text, title = '') => put('learn', { text, title, date: feltDay(), level: 0, next: learnedNext(0), at: Date.now() });
+
 /* ---------- something to say ---------- */
 export function voice() {
   const t = today(), m = nowMin(), list = habits().filter((h) => isOn(h, feltDay()));
   const exam = events().filter((e) => e.tag === 'exam' && (e.date > t || (e.date === t && (e.start ?? 0) > m))).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
   const left = exam ? diffDays(t, exam.date) : null, name = exam?.title.split(/,| and /)[0];
+  const dodged = slipped().filter((o) => o.ev.tag === 'study').length, style = settings().push;
   const pick = (a) => a[(dow(t) + Math.floor(m / 180)) % a.length];
   if (running()) return pick(["Walking.", 'One foot. Then the other.', "You're doing it. Don't look up."]);
-  if (m < 300) return pick(["It's late. Nothing good is on there.", 'Tomorrow starts when you put the phone down.', 'Sleep is also progress.']);
+  if (style !== 'calm' && style && dodged >= 2) return pick([`${dodged} study blocks dodged. You know which one. Five minutes.`, "You're not lazy. You're avoiding it. There is a difference, and it starts with opening the file."]);
+  if (m < 240) return pick(["It's late. Nothing good is on there.", 'Tomorrow starts when you put the phone down.', 'Sleep is also progress.']);
   if (left === 0) return `${name}. Today. You know more than you think.`;
   if (left === 1) return `${name} tomorrow. Short pass, then sleep.`;
   if (list.length && list.every((h) => isDone(h, feltDay()))) return pick(['Everything ticked. Stop there.', 'All done. Suspicious, but good.']);
@@ -156,7 +211,12 @@ export function context() {
   const far = events().filter((e) => !e.repeat && e.date > end && e.date <= addDays(t, 200)).map((ev) => ({ id: ev.id, date: ev.date, start: ev.start, dur: ev.dur, ev }));
   const run = running(), felt = feltDay(), nodes = all('node'), links = all('link');
   const week = Array.from({ length: 7 }, (_, i) => addDays(felt, i - 6));
+  const t0 = goals().filter((g) => !g.done), seven = Array.from({ length: 7 }, (_, i) => addDays(felt, -i));
   return {
+    about: s.about, push: s.push,
+    goals: t0.map((g) => `${g.id} | ${g.title}${g.why ? ` (${g.why})` : ''} | ${g.by ?? 'no date'} | ${g.measure ? `${measureNow(g.measure)} of ${g.measure.target} ${g.measure.unit}, from ${g.measure.start}` : `${(g.steps ?? []).filter((x) => x.done).length}/${g.steps?.length ?? 0} steps`}, still for ${still(g)} days | ${nextStep(g)?.t ?? 'none'}`).join('\n'),
+    logs: seven.map((d) => { const l = logOf(d), b = [l.sleep != null && `sleep ${l.sleep}h`, l.screen != null && `screen ${l.screen}h`, l.water != null && `water ${l.water}`, studied(d) && `studied ${studied(d)} min`, moved(d) && `moved ${moved(d)} min`].filter(Boolean); return b.length ? `${d}: ${b.join(', ')}` : ''; }).filter(Boolean).join('; '),
+    alarms: all('alarm').map((a) => `${a.id} | ${a.title} | ${clock(a.time)} | ${a.date ?? (a.days?.length ? a.days.map((d) => DAY_NAMES[d].slice(0, 3)).join(' ') : 'every day')}${a.loud ? ', loud' : ''}${a.on === false ? ', off' : ''}`).join('\n'),
     felt,
     habits: habits().map((h) => `${h.id} | ${h.name} | ${h.days?.length ? h.days.map((d) => DAY_NAMES[d].slice(0, 3)).join(' ') : 'every day'}${h.target > 1 ? `, ${h.target} ${h.unit || 'times'}` : ''} | streak ${streak(h).n}, last 7 days ${week.filter((d) => isDone(h, d)).length} done, today ${count(h, felt)}/${h.target || 1}`).join('\n'),
     moods: Array.from({ length: 21 }, (_, i) => dayOf(addDays(felt, -i))).filter((d) => d?.mood).map((d) => `${d.date} ${MOODS[d.mood].name}${d.note ? ` (${d.note})` : ''}`).join('; '),

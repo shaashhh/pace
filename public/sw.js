@@ -1,10 +1,10 @@
 // Lets Pace open with no internet and receive nudges when it is closed.
 // VERSION is a fingerprint of every file below. `npm run stamp` refreshes it, and a
 // test fails if it is stale: without a new one, devices keep the old Pace.
-const VERSION = '1ca364bd62';
+const VERSION = 'cc53dd8d80';
 const CACHE = `pace-${VERSION}`;
-const SHELL = ['/', '/app.css', '/manifest.webmanifest', '/fonts/instrument-sans.woff2', '/fonts/doto.woff2', '/icons/icon.svg', '/icons/icon-192.png', '/icons/badge.png',
-  ...['actions', 'calendar', 'charts', 'event', 'focus', 'gate', 'graph', 'habits', 'home', 'insights', 'main', 'nav', 'notes', 'nudge', 'parse', 'plan', 'scene', 'settings', 'store', 'tags', 'talk', 'time', 'ui', 'year'].map((n) => `/js/${n}.js`)];
+const SHELL = ['/', '/app.css', '/manifest.webmanifest', '/fonts/instrument-sans.woff2', '/fonts/doto.woff2', '/fonts/fraunces.woff2', '/fonts/fraunces-italic.woff2', '/icons/icon.svg', '/icons/icon-192.png', '/icons/badge.png',
+  ...['actions', 'alarms', 'calendar', 'charts', 'event', 'focus', 'gate', 'goals', 'graph', 'habits', 'home', 'insights', 'main', 'nav', 'notes', 'nudge', 'parse', 'peak', 'plan', 'ring', 'scene', 'settings', 'store', 'tags', 'talk', 'time', 'today', 'ui', 'widgets', 'year'].map((n) => `/js/${n}.js`)];
 
 // All files arrive together or not at all, so versions never mix.
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
@@ -27,7 +27,7 @@ self.addEventListener('push', (e) => {
     for (const n of fresh.length ? fresh : list.slice(0, 1)) {
       await self.registration.showNotification(n.title, {
         body: n.body, tag: n.key, data: n, icon: '/icons/icon-192.png', badge: '/icons/badge.png',
-        requireInteraction: n.kind === 'start',
+        requireInteraction: n.kind === 'start' || Boolean(n.loud), ...(n.loud ? { vibrate: [500, 200, 500, 200, 500, 200, 900], renotify: true } : {}),
         // There is no snooze here, and that is the whole idea.
         actions: { start: [{ action: 'start', title: 'Start' }, { action: 'move', title: 'Move it' }], day: [{ action: 'good', title: 'Good' }, { action: 'bad', title: 'Rough' }] }[n.kind] ?? [],
       });
@@ -38,7 +38,7 @@ self.addEventListener('push', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const n = e.notification.data ?? {};
-  const go = { event: n.event ?? null, date: n.date ?? null, kind: n.kind, action: e.action || 'open' };
+  const go = { alarm: n.alarm ?? null, event: n.event ?? null, date: n.date ?? null, kind: n.kind, action: e.action || 'open' };
   e.waitUntil((async () => {
     const [w] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (w) { await w.focus(); w.postMessage({ go }); }

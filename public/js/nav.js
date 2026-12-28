@@ -1,8 +1,8 @@
 // The windows of Pace and moving between them.
 import { $ } from './ui.js';
-export const WINDOWS = [['calendar', 'Calendar'], ['habits', 'Habits'], ['graph', 'Priorities'], ['year', 'Year'], ['notes', 'Notes'], ['insights', 'Insights']];
+export const WINDOWS = [['today', 'Today'], ['calendar', 'Calendar'], ['goals', 'Goals'], ['habits', 'Habits'], ['graph', 'Priorities'], ['year', 'Year'], ['notes', 'Notes'], ['insights', 'Insights'], ['talk', 'Talk']];
 const views = {};
-export const nav = { at: null };
+export const nav = { at: null, changed: () => {} };
 /** view: { mount(root, bar), draw(), leave?() } */
 export const register = (name, view) => { views[name] = view; };
 export function openWindow(name) {
@@ -15,9 +15,13 @@ export function openWindow(name) {
     stage.replaceChildren(); bar.replaceChildren();
     stage.className = `w-${name}`;
     stage.scrollTop = 0;
+    document.documentElement.style.setProperty('--scroll', 0);
+    document.querySelector('.morebtn')?.toggleAttribute('data-on', WINDOWS.findIndex(([k]) => k === name) > 3);
     document.querySelectorAll('[data-window]').forEach((b) => (b.dataset.window === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+    document.body.dataset.at = name;
     views[name].mount(stage, bar);
   }
   views[name].draw();
+  nav.changed();
 }
 export const drawWindow = () => views[nav.at]?.draw();

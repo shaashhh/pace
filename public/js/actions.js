@@ -11,6 +11,13 @@ const need = (v, why) => { if (!v) throw why; return v; };
 const has = (set, id, what) => { if (!set?.has(id)) throw `tried to change a ${what} that does not exist`; };
 const filled = (set) => { if (!Object.keys(set).length) throw 'a change had nothing in it'; return set; };
 const lines = (v) => (Array.isArray(v) ? v : []).map((x) => ({ t: str(typeof x === 'string' ? x : x?.t ?? x?.text, 300), done: Boolean(x?.done) })).filter((x) => x.t).slice(0, 100);
+const steps = (v) => (Array.isArray(v) ? v : []).map((x) => ({ t: str(typeof x === 'string' ? x : x?.t ?? x?.text, 200), by: isDate(x?.by) ? x.by : null, done: false })).filter((x) => x.t).slice(0, 30);
+const emoji = (v) => (typeof v === 'string' && /\p{Extended_Pictographic}/u.test(v) ? [...v.trim()].slice(0, 3).join('') : '');
+/** Something with a number: from 7 hours to 3. `from` names a daily log it follows by itself. */
+export function measure(m) {
+  if (!m || ![m.start, m.target].every((x) => x != null && Number.isFinite(+x)) || +m.start === +m.target) return null;
+  return { start: +m.start, target: +m.target, now: m.now != null && Number.isFinite(+m.now) ? +m.now : +m.start, unit: str(m.unit, 20), ...(['screen', 'sleep', 'water', 'study'].includes(m.from) ? { from: m.from } : {}) };
+}
 /** Minutes of warning. null: the usual. -1: none. */
 const alert = (v) => (v == null ? null : whole(v, -1, 1440, null));
 const weekdays = (v) => [...new Set((Array.isArray(v) ? v : []).map((d) => (typeof d === 'number' ? d : WEEKDAYS.indexOf(String(d).slice(0, 3).toLowerCase()))).filter((d) => d >= 0 && d <= 6))].sort();
@@ -65,7 +72,7 @@ function one(a, ctx) {
           title, date, ...t, tag, repeat,
           days: t.start == null ? Math.min(60, Math.max(1, Math.round(Number(a.days)) || 1)) : 1,
           self: typeof a.self_start === 'boolean' ? a.self_start : SELF_START.has(tag),
-          step: str(a.first_step, 200), notes: str(a.notes, 2000), alert: alert(a.alert),
+          step: str(a.first_step, 200), notes: str(a.notes, 2000), alert: alert(a.alert), ...(a.loud === true ? { loud: true } : {}),
         },
       };
     }
@@ -87,6 +94,7 @@ function one(a, ctx) {
       if (typeof s.notes === 'string') set.notes = str(s.notes, 2000);
       if (typeof s.first_step === 'string') set.step = str(s.first_step, 200);
       if (typeof s.self_start === 'boolean') set.self = s.self_start;
+      if (typeof s.loud === 'boolean') set.loud = s.loud;
       if ('alert' in s) set.alert = alert(s.alert);
       if ('repeat' in s) set.repeat = cleanRepeat(s.repeat);
       if (!Object.keys(set).length) throw 'a change had nothing in it';
@@ -100,7 +108,7 @@ function one(a, ctx) {
     case 'add_dump': {
       const text = str(a.text ?? a.title, 500);
       if (!text) throw 'a dump item was empty';
-      return { type: 'add_dump', item: { text, minutes: minutes(a.minutes), step: str(a.first_step, 200), tag: TAGS[a.tag] ? a.tag : guessTag(text) } };
+      return { type: 'add_dump', item: { text, minutes: minutes(a.minutes), step: str(a.first_step, 200), tag: TAGS[a.tag] ? a.tag : guessTag(text), ...(a.today === true ? { today: true } : {}) } };
     }
     case 'change_dump': {
       if (!ctx.dump.has(a.id)) throw 'tried to change a dump item that does not exist';
@@ -178,6 +186,48 @@ function one(a, ctx) {
       if (!add.length) filled(set);
       return { type: 'change_note', id: a.id, set, add };
     }
+    case 'add_goal': {
+      const m = measure(a.measure);
+      return { type: 'add_goal', goal: { title: need(str(a.title, 100), 'a goal has no name'), why: str(a.why, 300), by: isDate(a.by) ? a.by : null, emoji: emoji(a.emoji), tag: TAGS[a.tag] ? a.tag : guessTag(a.title), steps: steps(a.steps), habits: (Array.isArray(a.habits) ? a.habits : []).filter((x) => ctx.habits?.has(x)), ...(m ? { measure: m } : {}) } };
+    }
+    case 'change_goal': {
+      has(ctx.goals, a.id, 'goal');
+      const s = a.set ?? {}, set = {}, add = steps(s.add_steps);
+      if (str(s.title, 100)) set.title = str(s.title, 100);
+      if (typeof s.why === 'string') set.why = str(s.why, 300);
+      if ('by' in s) set.by = isDate(s.by) ? s.by : null;
+      if (typeof s.done === 'boolean') set.done = s.done;
+      const now = s.now != null && Number.isFinite(+s.now) ? +s.now : null;
+      if (!add.length && now == null) filled(set);
+      return { type: 'change_goal', id: a.id, set, add, now };
+    }
+    case 'tick_step': has(ctx.goals, a.id, 'goal'); return { type: 'tick_step', id: a.id, step: need(str(a.step, 200), 'no step was named') };
+    case 'remove_goal': has(ctx.goals, a.id, 'goal'); return { type: 'remove_goal', id: a.id };
+    case 'log': {
+      if (!isDate(a.date)) throw 'a log has no valid date';
+      const set = {};
+      for (const [k, hi] of [['sleep', 16], ['screen', 24], ['water', 30], ['study', 1000]]) if (a[k] != null && Number.isFinite(+a[k])) set[k] = Math.min(hi, Math.max(0, Math.round(+a[k] * 4) / 4));
+      const move = a.move && minutes(a.move.minutes) ? { type: str(a.move.type, 30) || 'Moved', mins: minutes(a.move.minutes) } : null;
+      if (!move) filled(set);
+      return { type: 'log', date: a.date, set, move };
+    }
+    case 'add_alarm': {
+      const time = toMin(a.time);
+      if (time == null || time === 1440) throw 'an alarm has no valid time';
+      return { type: 'add_alarm', alarm: { title: str(a.title, 80) || 'Alarm', time, days: weekdays(a.days).length === 7 ? [] : weekdays(a.days), date: isDate(a.date) ? a.date : null, loud: a.loud !== false, on: true } };
+    }
+    case 'change_alarm': {
+      has(ctx.alarms, a.id, 'alarm');
+      const s = a.set ?? {}, set = {};
+      if (str(s.title, 80)) set.title = str(s.title, 80);
+      if (s.time != null) { set.time = toMin(s.time); if (set.time == null) throw 'an alarm has no valid time'; }
+      if (Array.isArray(s.days)) set.days = weekdays(s.days).length === 7 ? [] : weekdays(s.days);
+      for (const k of ['loud', 'on']) if (typeof s[k] === 'boolean') set[k] = s[k];
+      return { type: 'change_alarm', id: a.id, set: filled(set) };
+    }
+    case 'remove_alarm': has(ctx.alarms, a.id, 'alarm'); return { type: 'remove_alarm', id: a.id };
+    case 'add_joy': return { type: 'add_joy', text: need(str(a.text, 300), 'a good thing was empty') };
+    case 'add_learned': return { type: 'add_learned', text: need(str(a.text, 500), 'nothing was learned'), title: str(a.title, 100) };
     case 'remove_note': has(ctx.notes, a.id, 'note'); return { type: 'remove_note', id: a.id };
   }
   throw `unknown action "${str(String(a.type), 40)}"`;

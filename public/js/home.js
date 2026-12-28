@@ -32,7 +32,7 @@ export function drawNow() {
   const run = running(), { now, next } = nowAndNext(), late = slipped(), t = feltDay(), base = addDays(t, 0);
   const at = (o) => diffDays(base, o.date) * 1440 + o.start - ROLL, min = diffDays(base, today()) * 1440 + nowMin() - ROLL;
   const items = expand(events(), base, addDays(base, 1)).filter((o) => o.start != null && at(o) >= 0 && at(o) < 1440).map((o) => ({ at: at(o), title: `${o.ev.title}\n${clock(o.start)}`, color: (TAGS[o.ev.tag] ?? TAGS.other).color, done: sessionFor(o)?.outcome === 'done', live: isNow(o) && sessionFor(o)?.outcome !== 'done', onclick: () => { hideTip(); openEvent(o); } }));
-  drawScene(land, { seed: base, min, clockMin: nowMin(), items, walking: Boolean(run) });
+  drawScene(land, { seed: base, min, items, walking: Boolean(run) });
   const inTime = (x) => { const m = until(x); return m < 720 ? `in ${length(m)}` : `${dayLabel(x.date)}, ${clock(x.start)}`; };
   const other = !run && now && next ? h('button.then', { onclick: () => openEvent(next) }, `Then ${next.ev.title}, ${inTime(next)}`) : null;
   fill(words, ...(run ? [h('p.eyebrow', {}, 'Walking'), h('h2', {}, run.title), h('div.row', {}, h('button.primary', { onclick: showFocus }, 'Back to it'), h('span', {}, `${length((Date.now() - run.started) / 60000)} in`))]
@@ -44,7 +44,7 @@ export function drawNow() {
     due.length ? h('div.rings', {}, due.map((x) => h('span', { onpointerenter: (e) => { const r = e.currentTarget.getBoundingClientRect(); showTip(r.left + r.width / 2, r.top, x.name, 'Habit'); }, onpointerleave: hideTip }, ringButton(x, t, 38)))) : '',
     late.length ? h('button.slip', { onclick: () => openLate(late) }, late.length === 1 ? 'One slipped by' : `${late.length} slipped by`) : '');
 }
-function openLate(late) {
+export function openLate(late) {
   sheet(h('div.card', {}, h('header', {}, h('p.eyebrow', {}, 'It happens'), h('button.round', { 'aria-label': 'Close', onclick: closeSheet }, icon('close'))), h('h2', {}, 'Slipped by'),
     late.map((x) => h('div.item', { style: { '--c': (TAGS[x.ev.tag] ?? TAGS.other).color } }, h('i.dot'), h('div', {}, h('b', {}, x.ev.title), h('small', {}, `${dayLabel(x.date)}, ${clock(x.start)}`)), h('button.link', { onclick: () => moveIt(x) }, 'Move'), h('button.link', { onclick: () => { closeSheet(); toast('Let go.', undoable(() => patch(x.id, { let: true }))); } }, 'Let go'))),
     h('div.row', {}, h('button', { onclick: () => { closeSheet(); toast('All let go. Clean slate.', undoable(() => late.forEach((x) => patch(x.id, { let: true })))); } }, 'Let all of it go'))), { label: 'Slipped by' });
