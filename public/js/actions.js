@@ -225,6 +225,14 @@ function one(a, ctx) {
       for (const k of ['loud', 'on']) if (typeof s[k] === 'boolean') set[k] = s[k];
       return { type: 'change_alarm', id: a.id, set: filled(set) };
     }
+    case 'shift_alarm': {
+      has(ctx.alarms, a.id, 'alarm');
+      if (!isDate(a.date)) throw 'an alarm change has no valid date';
+      const time = a.time == null ? null : toMin(a.time);
+      if (a.time != null && time == null) throw 'an alarm has no valid time';
+      return { type: 'shift_alarm', id: a.id, date: a.date, time };
+    }
+    case 'sleep': if (!['bed', 'up'].includes(a.state)) throw 'sleep needs bed or up'; return { type: 'sleep', state: a.state };
     case 'remove_alarm': has(ctx.alarms, a.id, 'alarm'); return { type: 'remove_alarm', id: a.id };
     case 'add_joy': return { type: 'add_joy', text: need(str(a.text, 300), 'a good thing was empty') };
     case 'add_learned': return { type: 'add_learned', text: need(str(a.text, 500), 'nothing was learned'), title: str(a.title, 100) };

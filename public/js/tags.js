@@ -16,7 +16,7 @@ export const MOODS = {
   bad: { name: 'Rough', color: '#c4402f' },
 };
 /** Every kind of record Pace keeps. The server refuses anything else. */
-export const KINDS = ['event', 'dump', 'session', 'msg', 'settings', 'habit', 'mark', 'day', 'node', 'link', 'note', 'goal', 'log', 'alarm', 'joy', 'learn'];
+export const KINDS = ['event', 'dump', 'session', 'msg', 'settings', 'habit', 'mark', 'day', 'node', 'link', 'note', 'goal', 'log', 'alarm', 'joy', 'learn', 'night'];
 /** Tags for things that only happen if you begin them. */
 export const SELF_START = new Set(['study', 'project']);
 

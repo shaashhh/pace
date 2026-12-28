@@ -1,8 +1,8 @@
 // The front room. One look tells you where you are; everything on it can be touched.
 import { $, embers, fill, h, icon, narrow, toast } from './ui.js';
-import { all, patch, put, settings, undoable } from './store.js';
-import { climbed, count, dayCount, events, firstStep, goals, habits, isDone, isNow, isOn, isPast, learnedNext, nextStep, progress, recall, running, sessionFor, slipped, streak, three, until, voice } from './plan.js';
-import { addDays, clock, dayLabel, DAY_NAMES, dow, expand, feltDay, length, MONTHS, nowMin, parts, span } from './time.js';
+import { all, get, patch, put, settings, undoable } from './store.js';
+import { climbed, count, dayCount, events, firstStep, goals, habits, isDone, isNow, isOn, isPast, learnedNext, logOf, nextStep, progress, recall, running, sessionFor, sleeping, slipped, streak, three, until, voice } from './plan.js';
+import { addDays, clock, dayLabel, DAY_NAMES, dow, expand, feltDay, length, MONTHS, nowMin, parts, span, today } from './time.js';
 import { face, guessTag, TAGS } from './tags.js';
 import { CARDS, card, again } from './widgets.js';
 import { tick, editHabit } from './habits.js';
@@ -10,7 +10,7 @@ import { ring, startStep, tickStep } from './goals.js';
 import { showFocus, startFocus } from './focus.js';
 import { openEvent } from './event.js';
 import { openWindow, register } from './nav.js';
-import { nextAlarm, openAlarms } from './ring.js';
+import { nextAlarm, openAlarms, sleepPanel } from './ring.js';
 import { begin, openLate } from './home.js';
 
 const color = (x) => (TAGS[x.tag] ?? TAGS.other).color;
@@ -19,19 +19,26 @@ let el = {}, joyAt = Math.floor(Math.random() * 50);
 const greet = () => { const m = nowMin(); return m < 240 ? 'Still up' : m < 720 ? 'Good morning' : m < 1020 ? 'Good afternoon' : m < 1290 ? 'Good evening' : 'Good night'; };
 
 function mount(root) {
+  const part = (k) => { root.dataset.part = k; localStorage.setItem('pace-part', k); tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.part === k))); };
+  const tabs = h('div.ptabs', { role: 'group', 'aria-label': 'Show' }, [['now', 'Now'], ['habits', 'Habits'], ['body', 'Body'], ['good', 'Good']].map(([k, t]) => h('button', { 'data-part': k, onclick: () => part(k) }, t)));
   const track = settings().track ?? Object.keys(CARDS);
-  el = { head: h('header.hello'), pills: h('div.pills'), now: h('section.tcard.nowbox'), three: h('div.stacked'), joy: h('section.tcard.joy'), habits: h('div.tiles'), habhead: h('small'), goals: h('section.goalstrip'), recall: h('section.tcard.recall', { hidden: true }) };
+  el = { sleep: h('section.tcard.sleepstrip.p-now', { hidden: true }), head: h('header.hello'), pills: h('div.pills'), now: h('section.tcard.nowbox.p-now'), three: h('div.stacked'), joy: h('section.tcard.joy.p-good'), habits: h('div.tiles'), habhead: h('small'), goals: h('section.goalstrip.p-good'), recall: h('section.tcard.recall.p-good', { hidden: true }) };
   const add = h('input', { placeholder: 'One thing that would make today count', 'aria-label': 'Add to today', maxLength: 200, enterkeyhint: 'done' });
-  root.append(h('div.today', {}, h('div.hero-room', {}, el.head, el.pills), h('div.sheetpad', {},
-    el.now, h('section.tcard', {}, h('header', {}, h('h3', {}, 'Three for today'), h('small', {}, 'only three')), el.three, h('form', { onsubmit: (e) => { e.preventDefault(); const t = add.value.trim(); if (!t) return; if (three().filter((x) => !x.done).length >= 3) return toast('Three is plenty. Finish one or drop one first.'); put('dump', { text: t, tag: guessTag(t), today: feltDay(), at: Date.now() }); add.value = ''; } }, add)), el.joy,
-    h('section.wide', {}, h('header.sect', {}, h('h2', {}, "Today's habits"), el.habhead, h('button.link', { onclick: () => editHabit() }, 'Add one')), el.habits), el.recall,
-    h('section.wide', {}, h('header.sect', {}, h('h2', {}, 'How is the body doing?'), h('small', {}, 'one tap each, guesses are fine')), h('div.logs', {}, track.filter((k) => CARDS[k]).map(card))), el.goals)));
+  root.append(h('div.today', {}, h('div.hero-room', {}, el.head, el.pills), h('div.sheetpad', {}, tabs, el.sleep,
+    el.now, h('section.tcard.p-now', {}, h('header', {}, h('h3', {}, 'Three for today'), h('small', {}, 'only three')), el.three, h('form', { onsubmit: (e) => { e.preventDefault(); const t = add.value.trim(); if (!t) return; if (three().filter((x) => !x.done).length >= 3) return toast('Three is plenty. Finish one or drop one first.'); put('dump', { text: t, tag: guessTag(t), today: feltDay(), at: Date.now() }); add.value = ''; } }, add)), el.joy,
+    h('section.wide.p-habits', {}, h('header.sect', {}, h('h2', {}, "Today's habits"), el.habhead, h('button.link', { onclick: () => editHabit() }, 'Add one')), el.habits), el.recall,
+    h('section.wide.p-body', {}, h('header.sect', {}, h('h2', {}, 'How is the body doing?'), h('small', {}, 'one tap each, guesses are fine')), h('div.logs', {}, track.filter((k) => CARDS[k]).map(card))), el.goals)));
+  part(localStorage.getItem('pace-part') || 'now');
 }
 function draw() {
   if (!el.head) return;
   const t = feltDay(), p = parts(t), name = settings().name, c = dayCount(), up = climbed(), run = running(), alarm = nextAlarm();
   fill(el.head, h('p.eyebrow', {}, `${DAY_NAMES[dow(t)]} ${p.d} ${MONTHS[p.m - 1]}`, h('span', {}, clock(nowMin()))), h('h1', {}, `${greet()}${name ? ',' : '.'}`, name && h('br'), name && `${name}.`), h('p.voice', {}, voice()));
-  fill(el.pills, h('div.pill1', { title: `Next: ${up.next[1]}, ${up.next[0].toLocaleString('en-IN')} m` }, '⛰️', h('b', {}, `${up.m.toLocaleString('en-IN')} m`), h('span', {}, up.past ? `past ${up.past[1]}` : `to ${up.next[1]}: ${(up.next[0] - up.m).toLocaleString('en-IN')} m`)), h('div.pill1', {}, h('i.pie', { style: { '--p': c.all ? c.done / c.all : 0 } }), h('b', {}, `${c.done} of ${c.all}`), h('span', {}, c.all && c.done === c.all ? 'summit' : 'done today')), h('button.pill1', { onclick: openAlarms }, '⏰', alarm ? [h('b', {}, clock(alarm.time)), h('span', {}, alarm.title)] : h('span', {}, 'Alarms')));
+  fill(el.pills, h('div.pill1.climbed', { title: `Next: ${up.next[1]}, ${up.next[0].toLocaleString('en-IN')} m` }, '⛰️', h('b', {}, `${up.m.toLocaleString('en-IN')} m`), h('span', {}, up.past ? `past ${up.past[1]}` : `to ${up.next[1]}: ${(up.next[0] - up.m).toLocaleString('en-IN')} m`)), h('div.pill1', {}, h('i.pie', { style: { '--p': c.all ? c.done / c.all : 0 } }), h('b', {}, `${c.done} of ${c.all}`), h('span', {}, c.all && c.done === c.all ? 'summit' : 'done today')), h('button.pill1', { onclick: openAlarms }, '⏰', alarm ? [h('b', {}, clock(alarm.time)), h('span', {}, alarm.title)] : h('span', {}, 'Alarms')));
+
+  /* the two sleep buttons come up when they are likely to be needed */
+  const m = nowMin(), l0 = logOf(today()), bed = get('bed')?.time ?? 1380; el.sleep.hidden = !(sleeping() || (m >= 180 && m < 780 && l0.sleep == null) || m >= bed - 90 || m < 180);
+  if (!el.sleep.hidden) fill(el.sleep, sleepPanel());
 
   /* now, and the rest of the day */
   const list = expand(events(), t, addDays(t, 1)).filter((o) => o.start != null && (o.date === t || o.start < 240) && !isPast(o) && !(sessionFor(o)?.outcome === 'done')), first = list[0], late = slipped();

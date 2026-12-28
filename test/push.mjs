@@ -24,4 +24,13 @@ await cdp.send('ServiceWorker.deliverPushMessage', { origin: U, registrationId: 
 const n = await p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((x) => ({ title: x.title, body: x.body, actions: x.actions.map((a) => a.title), data: x.data })));
 assert.deepEqual(n.map(({ data, ...x }) => x), [{ title: 'Study thermo', body: 'Open it.', actions: ['Start', 'Move it'] }]); console.log('ok notification has the right words and buttons');
 await p.goto('about:blank'); await p.goto(U + '/#go=' + encodeURIComponent(JSON.stringify({ event: 'evt', date: n[0].data.date, kind: 'start', action: 'start' }))); await p.waitForSelector('.focus'); console.log('ok tapping Start opens the timer');
+// the button on the notification, pressed without opening Pace
+const sql = (q) => JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', 'pace-db', '--local', '--json', '--persist-to', process.env.STATE, '--command', q], { stdio: ['ignore', 'pipe', 'ignore'] }).toString())[0].results;
+await p.goto(U); await p.waitForSelector('.app');
+const date = await p.evaluate(async () => { const s = await import('/js/store.js'), T = await import('/js/time.js'); s.put('alarm', { title: 'Wake up', time: 300, days: [], loud: true, on: true }, 'wake'); s.put('night', { bed: Date.now() - 7 * 3600000, up: null, date: null }, 'night1'); await s.sync(); return T.today(); });
+sql(`INSERT INTO nudges VALUES ('r|wake|x', '${JSON.stringify({ kind: 'alarm', alarm: 'wake', date, code: 'c'.repeat(32) })}', ${Date.now()})`);
+const press = (code, act = 'up') => fetch(U + '/api/bell/answer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: 'r|wake|x', code, act }) });
+assert.equal((await press('d'.repeat(32))).status, 403); assert.equal((await press(undefined)).status, 403); assert.equal((await press('c'.repeat(32))).status, 200);
+const l = await p.evaluate(async (d) => { const s = await import('/js/store.js'); await s.sync(); return [s.get('l-' + d), s.get('night1')]; }, date);
+assert.deepEqual([l[0].sleep, l[0].answered, l[1].date], [7, ['wake'], date]); assert.ok(l[1].up); console.log("ok I'm up on the notification: right code only, sleep noted, laptop hears about it");
 await b.close(); mock.close();

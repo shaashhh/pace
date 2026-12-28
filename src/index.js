@@ -19,6 +19,7 @@ async function route(req, env, url) {
   switch (at) {
     case 'GET /api/status': return json(await auth.status(d, req));
     case 'POST /api/setup': return json({ ok: true }, 200, { 'set-cookie': await auth.setup(d, body, url) });
+    case 'POST /api/bell/answer': await push.answerBell(d, body); return json({ ok: true });
     case 'POST /api/login': return json({ ok: true }, 200, { 'set-cookie': await auth.login(d, body, url) });
   }
   if (!(await auth.isOwner(d, req))) throw new Oops(401, 'Sign in first.', 'signed_out');

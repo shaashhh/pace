@@ -4,6 +4,7 @@ import { undoable } from './store.js';
 import { logOf, moved, setLog, studied } from './plan.js';
 import { addDays, DAY_NAMES, dow, feltDay, length } from './time.js';
 import { tipped } from './charts.js';
+import { sleepPanel } from './ring.js';
 
 const week = () => Array.from({ length: 7 }, (_, i) => addDays(feltDay(), i - 6));
 /** Seven little columns, today last. */
@@ -42,13 +43,12 @@ export function dial({ value, max, step = 0.5, label, color, unit = 'h', goal, s
 }
 
 const say = {
-  sleep: (v) => (v < 5 ? 'Thin. Be kind to today.' : v < 7 ? 'Workable.' : v <= 9 ? 'Good. That helps everything else.' : 'Long one. You needed it.'),
   screen: (v, y) => (y != null && v < y ? `${Math.round((y - v) * 10) / 10}h less than yesterday.` : v <= 3 ? 'That is a small number for you.' : 'Logged. Looking at it honestly is the hard part.'),
 };
 let kind = 'Gym', mins = 30;
 const MOVES = ['Gym', 'Walk', 'Run', 'Sport', 'Yoga', 'Cycle'];
 export const CARDS = {
-  sleep: ['Sleep', 'drag the dial', () => [dial({ value: logOf(feltDay()).sleep, max: 12, label: 'Hours slept', color: '#a99bea', goal: 8, set: (v) => save({ sleep: v }, say.sleep(v)) }), spark((d) => logOf(d).sleep, 8, (v) => `${v}h`, '#a99bea')]],
+  sleep: ['Sleep', 'two buttons, that is all', () => [sleepPanel(), spark((d) => logOf(d).sleep, 8, (v) => length(v * 60), '#a99bea')]],
   screen: ['Screen time', 'your phone knows', () => [dial({ value: logOf(feltDay()).screen, max: 14, label: 'Hours of screen time', color: '#f08a6c', set: (v) => save({ screen: v }, say.screen(v, logOf(addDays(feltDay(), -1)).screen)) }), spark((d) => logOf(d).screen, 6, (v) => `${v}h`, '#f08a6c')]],
   water: ['Water', 'tap the glass', () => [glass(), spark((d) => logOf(d).water, 8, (v) => `${v} glasses`, '#6fb8e6')]],
   study: ['Studied', 'the timer adds itself', () => { const n = studied(feltDay()); return [h('div.studied', {}, h('b.num3', {}, n >= 60 ? `${Math.floor(n / 60)}h${n % 60 ? ` ${n % 60}` : ''}` : String(n), n < 60 && h('span', {}, 'min')), h('div.chips', {}, [15, 25, 50].map((m) => h('button', { onclick: (e) => { embers(e.currentTarget); save({ study: (logOf(feltDay()).study ?? 0) + m }, `${m} more. It counts even if nobody timed it.`); } }, `+${m}`)))), spark((d) => studied(d) || null, 60, length, '#e8b04a')]; }],

@@ -1,12 +1,13 @@
 // The one box: talk to it, or dump a thought in it. Pace files things either way.
 import { $, fill, h, icon, toast } from './ui.js';
 import { all, api, get, patch, put, remove, sync, undoable } from './store.js';
-import { addLearned, context, count, firstStep, honest, logOf, setDay, setLog, setMark, slots } from './plan.js';
+import { addLearned, context, count, firstStep, getUp, goToBed, honest, logOf, setDay, setLog, setMark, slots } from './plan.js';
 import { clock, dayLabel, DAY_NAMES, feltDay, length, nowMin, span, today } from './time.js';
 import { MOODS, TAGS } from './tags.js';
 import { nav, openWindow, register } from './nav.js';
 import { readText } from './parse.js';
 import { checkActions } from './actions.js';
+import { onlyOn } from './alarms.js';
 import { go, place } from './calendar.js';
 import { repeatText } from './event.js';
 import { startFocus } from './focus.js';
@@ -73,6 +74,8 @@ function apply(actions) {
       case 'tick_step': { const g = get(a.id), k = (v) => v.toLowerCase().trim(); if (g) patch(a.id, { steps: g.steps.map((s) => (k(s.t) === k(a.step) ? { ...s, done: true } : s)), moved: Date.now() }); break; }
       case 'log': setLog(a.date, { ...a.set, ...(a.move ? { moves: [...(logOf(a.date).moves ?? []), a.move] } : {}) }); break;
       case 'add_alarm': put('alarm', { ...a.alarm, at: Date.now() }); break;
+      case 'shift_alarm': { const x = get(a.id); if (x) patch(a.id, { only: onlyOn(x, a.date, a.time, today()) }); break; }
+      case 'sleep': a.state === 'bed' ? goToBed() : getUp(); break;
       case 'add_joy': put('joy', { text: a.text, date: feltDay(), at: Date.now() }); break;
       case 'add_learned': addLearned(a.text, a.title); break;
       case 'add_note': put('note', { ...a.note, pinned: false, at: Date.now() }); break;
@@ -82,7 +85,7 @@ function apply(actions) {
 }
 
 /** Harmless and easy to undo, so these happen without a question. */
-const QUIET = new Set(['add_dump', 'tick_habit', 'set_day', 'add_note', 'log', 'tick_step', 'add_joy', 'add_learned']);
+const QUIET = new Set(['add_dump', 'tick_habit', 'set_day', 'add_note', 'log', 'tick_step', 'add_joy', 'add_learned', 'sleep']);
 const PLACE = { add_habit: 'habits', change_habit: 'habits', remove_habit: 'habits', add_node: 'graph', change_node: 'graph', remove_node: 'graph', link: 'graph', unlink: 'graph', change_note: 'notes', remove_note: 'notes', add_goal: 'goals', change_goal: 'goals', remove_goal: 'goals' };
 
 function accept(m) {
@@ -126,7 +129,7 @@ function answer(reply, actions, problems = []) {
   if (actions.length && actions.every((a) => QUIET.has(a.type))) {
     const undo = undoable(() => { apply(actions); });
     say('pace', reply || 'Kept.');
-    return toast(actions.length > 1 ? `${actions.length} kept.` : { add_dump: 'Kept in Dump.', add_note: 'Kept in Notes.', tick_habit: 'Ticked.', set_day: 'Coloured.', log: 'Logged.', tick_step: 'Step done.', add_joy: 'In the jar.', add_learned: 'Kept. I will ask you again.' }[actions[0].type], undo);
+    return toast(actions.length > 1 ? `${actions.length} kept.` : { add_dump: 'Kept in Dump.', add_note: 'Kept in Notes.', tick_habit: 'Ticked.', set_day: 'Coloured.', log: 'Logged.', sleep: 'Noted.', tick_step: 'Step done.', add_joy: 'In the jar.', add_learned: 'Kept. I will ask you again.' }[actions[0].type], undo);
   }
   say('pace', reply || (actions.length ? 'Like this?' : 'Nothing to change.'), actions.length ? { actions, status: 'pending' } : {});
   const first = actions.map((a) => a.event?.date ?? a.set?.date ?? a.on).filter(Boolean).sort()[0];
@@ -177,6 +180,8 @@ function describe(a, m) {
     case 'log': return { title: 'Log', sub: dayLabel(a.date) };
     case 'add_alarm': return { title: a.alarm.title, sub: `${a.alarm.loud ? 'Loud alarm' : 'Quiet reminder'} at ${clock(a.alarm.time)}, ${a.alarm.date ? dayLabel(a.alarm.date) : a.alarm.days.length ? a.alarm.days.map((d) => DAY_NAMES[d].slice(0, 3)).join(', ') : 'every day'}` };
     case 'change_alarm': return { title: a.set.title ?? get(a.id)?.title ?? '', sub: a.set.on === false ? 'Alarm off' : a.set.time != null ? `Alarm to ${clock(a.set.time)}` : 'Change alarm' };
+    case 'shift_alarm': return { title: get(a.id)?.title ?? '', sub: `${dayLabel(a.date)}: ${a.time == null ? 'no alarm' : clock(a.time)}, just that day` };
+    case 'sleep': return { title: a.state === 'bed' ? 'Going to sleep' : 'Woke up', sub: '' };
     case 'remove_alarm': return { title: get(a.id)?.title ?? '', sub: 'Remove alarm', gone: true };
     case 'add_joy': case 'add_learned': return { title: a.text, sub: 'Keep' };
     case 'add_note': return { title: a.note.title || a.note.body.slice(0, 60) || a.note.items[0]?.t, sub: a.note.items.length ? `List of ${a.note.items.length}` : 'Note' };

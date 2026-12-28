@@ -1,6 +1,7 @@
 // The thinking parts: what is on now, how long things really take, exam run-ups.
 import { all, get, put, settings } from './store.js';
 import { addDays, clock, DAY_NAMES, diffDays, dow, expand, feltDay, freeSlots, length, nowMin, today } from './time.js';
+import { asleep, nextRing, slept, timeOn, wakeUp } from './alarms.js';
 import { MOODS, TAGS } from './tags.js';
 
 export const events = () => all('event');
@@ -139,6 +140,24 @@ export function studied(date) {
 }
 export const moved = (date) => (logOf(date).moves ?? []).reduce((n, m) => n + m.mins, 0);
 
+/* ---------- sleep: two buttons ---------- */
+export const nights = () => all('night');
+export const sleeping = () => asleep(nights(), Date.now());
+export function goToBed() {
+  const old = sleeping(); if (old) return old.id;
+  const bed = get('bed'); if (bed) setLog(today(), { answered: [...new Set([...(logOf(today()).answered ?? []), 'bed'])] });
+  return put('night', { bed: Date.now(), up: null, date: null });
+}
+export function getUp(alarm = null) {
+  const wake = get('wake'), t = wake && timeOn(wake, today()); // up for good: the alarm need not ring. A midnight wake-up doesn't count.
+  const { id: _, ...log } = logOf(today()), w = wakeUp({ nights: nights(), log, at: Date.now(), date: today(), min: nowMin(), alarm: alarm ?? (t != null && nowMin() >= t - 180 ? 'wake' : null) });
+  if (w.night) { const { id, ...data } = w.night; put('night', data, id); }
+  setLog(today(), w.log);
+  return w.night ? slept(w.night) : null;
+}
+/** The night that ended on this date. */
+export const nightOf = (date) => nights().filter((n) => n.up && n.date === date).sort((a, b) => (b.up - b.bed) - (a.up - a.bed))[0] ?? null;
+
 /* ---------- goals ---------- */
 export const goals = () => all('goal').sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)) || (a.at ?? 0) - (b.at ?? 0));
 /** A measured goal can follow the daily log: the average of the last seven days that have a number. */
@@ -216,7 +235,7 @@ export function context() {
     about: s.about, push: s.push,
     goals: t0.map((g) => `${g.id} | ${g.title}${g.why ? ` (${g.why})` : ''} | ${g.by ?? 'no date'} | ${g.measure ? `${measureNow(g.measure)} of ${g.measure.target} ${g.measure.unit}, from ${g.measure.start}` : `${(g.steps ?? []).filter((x) => x.done).length}/${g.steps?.length ?? 0} steps`}, still for ${still(g)} days | ${nextStep(g)?.t ?? 'none'}`).join('\n'),
     logs: seven.map((d) => { const l = logOf(d), b = [l.sleep != null && `sleep ${l.sleep}h`, l.screen != null && `screen ${l.screen}h`, l.water != null && `water ${l.water}`, studied(d) && `studied ${studied(d)} min`, moved(d) && `moved ${moved(d)} min`].filter(Boolean); return b.length ? `${d}: ${b.join(', ')}` : ''; }).filter(Boolean).join('; '),
-    alarms: all('alarm').map((a) => `${a.id} | ${a.title} | ${clock(a.time)} | ${a.date ?? (a.days?.length ? a.days.map((d) => DAY_NAMES[d].slice(0, 3)).join(' ') : 'every day')}${a.loud ? ', loud' : ''}${a.on === false ? ', off' : ''}`).join('\n'),
+    alarms: all('alarm').map((a) => `${a.id} | ${a.title} | ${clock(a.time)} | ${a.date ?? (a.days?.length ? a.days.map((d) => DAY_NAMES[d].slice(0, 3)).join(' ') : 'every day')}${a.loud ? ', loud' : ''}${a.on === false ? ', off' : ((r) => (r?.skipped ? `, skipped on ${r.date}` : r ? `, next ${r.date} ${clock(r.time)}` : ''))(nextRing(a, t, nowMin()))}`).join('\n'),
     felt,
     habits: habits().map((h) => `${h.id} | ${h.name} | ${h.days?.length ? h.days.map((d) => DAY_NAMES[d].slice(0, 3)).join(' ') : 'every day'}${h.target > 1 ? `, ${h.target} ${h.unit || 'times'}` : ''} | streak ${streak(h).n}, last 7 days ${week.filter((d) => isDone(h, d)).length} done, today ${count(h, felt)}/${h.target || 1}`).join('\n'),
     moods: Array.from({ length: 21 }, (_, i) => dayOf(addDays(felt, -i))).filter((d) => d?.mood).map((d) => `${d.date} ${MOODS[d.mood].name}${d.note ? ` (${d.note})` : ''}`).join('; '),

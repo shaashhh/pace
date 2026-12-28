@@ -26,7 +26,7 @@ export function svg(tag, props = {}, ...kids) {
 }
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const PATHS = {
-  today: 'M4 11.5L12 5l8 6.5M6 10v9.5h12V10M10 19.5v-5h4v5', goals: 'M6 21V4M6 5h11l-2.5 3.5L17 12H6', more: 'M5.5 12h.01M12 12h.01M18.5 12h.01', alarm: 'M12 20.5a7 7 0 100-14 7 7 0 000 14zM12 10v3.5l2.3 1.5M4.5 6.5l3-2.5M19.5 6.5l-3-2.5',
+  moon: 'M19.5 14.5A8 8 0 019.5 4.5a8 8 0 1010 10z', sun: 'M12 16a4 4 0 100-8 4 4 0 000 8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4', today: 'M4 11.5L12 5l8 6.5M6 10v9.5h12V10M10 19.5v-5h4v5', goals: 'M6 21V4M6 5h11l-2.5 3.5L17 12H6', more: 'M5.5 12h.01M12 12h.01M18.5 12h.01', alarms: 'M12 20.5a7 7 0 100-14 7 7 0 000 14zM12 10v3.5l2.3 1.5M4.5 6.5l3-2.5M19.5 6.5l-3-2.5',
   habits: 'M12 21a9 9 0 100-18 9 9 0 000 18zM8 12.3l2.8 2.8L16 9.6', graph: 'M12 7.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM5 20.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM19 18.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM10.8 7.2L6.2 15.8M13.3 7l4.2 7M7.5 17.6l9-1.2',
   year: 'M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4z', notes: 'M6 3.5h12v17H6zM9 8h6M9 12h6M9 16h3', insights: 'M4 19V5M4 19h16M7.5 15l4-5 3 2.5L20 6', talk: 'M4 5h16v11H10l-4 3.5V16H4z',
   fold: 'M6 14l6-6 6 6', pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7',

@@ -1,7 +1,8 @@
 // Nudges. A cron runs every minute, works out what is due in the owner's timezone,
 // and sends an empty push. The device then fetches the text, so nothing about the
 // plan passes through Google's or Mozilla's push servers.
-import { ringing } from '../public/js/alarms.js';
+import { asleep, ringing, wakeUp } from '../public/js/alarms.js';
+import { sync } from './sync.js';
 import { getMeta, setMeta, Oops } from './db.js';
 import { clock, expand, addDays, diffDays, dow, length, ROLL } from '../public/js/time.js';
 
@@ -76,10 +77,10 @@ export function push(style, n, e) {
 }
 
 /** What should buzz between two minutes ago and now? Pure, so it can be tested. */
-export function due({ events = [], sessions = [], habits = [], marks = [], days = [], alarms = [], logs = [], settings = {}, date, min, at }) {
+export function due({ events = [], sessions = [], habits = [], marks = [], days = [], alarms = [], logs = [], nights = [], settings = {}, date, min, at }) {
   const out = [];
   out.push(...ringing({ alarms, logs, settings, date, min })); // alarms ring even when nudges are off
-  if (settings.nudges === false) return out;
+  if (settings.nudges === false || asleep(nights, at)) return out; // nothing but alarms while they sleep
   const on = (late) => late >= 0 && late <= 2;
   const started = new Set(sessions.map((s) => `${s.eventId}|${s.date}`));
   const tomorrow = addDays(date, 1);
@@ -87,7 +88,7 @@ export function due({ events = [], sessions = [], habits = [], marks = [], days 
     const e = o.ev, base = { event: o.id, date: o.date, title: e.title };
     if (started.has(o.key) || (e.alert === -1 && !e.self)) continue;
     if (o.start == null) { // all day: a word the evening before
-      if (o.date === tomorrow && !(e.date < o.date && !e.repeat) && on(min - 1200)) out.push({ ...base, key: `a|${o.key}`, kind: 'heads-up', title: `Tomorrow: ${e.title}`, body: e.tag === 'exam' ? 'Pack your bag tonight. Then sleep.' : 'All day.' });
+      if (o.date === tomorrow && !(e.date < o.date && !e.repeat) && on(min - 1200)) out.push({ ...base, key: `a|${o.key}`, kind: 'heads-up', loud: Boolean(e.loud), title: `Tomorrow: ${e.title}`, body: e.tag === 'exam' ? 'Pack your bag tonight. Then sleep.' : 'All day.' });
       continue;
     }
     const late = min - (o.start + diffDays(date, o.date) * 1440);
@@ -115,13 +116,13 @@ export async function tick(d, at = Date.now()) {
   const bell = await getMeta(d, 'bell');
   if (!bell?.on && !(await d.prepare('SELECT 1 FROM subs LIMIT 1').first())) return 0;
   const { results } = await d.prepare(
-    "SELECT id, kind, data FROM items WHERE deleted = 0 AND (kind IN ('event', 'settings', 'habit', 'alarm') OR (kind IN ('session', 'mark', 'day', 'log') AND mod > ?))").bind(at - 6 * 86400000).all();
+    "SELECT id, kind, data FROM items WHERE deleted = 0 AND (kind IN ('event', 'settings', 'habit', 'alarm') OR (kind IN ('session', 'mark', 'day', 'log', 'night') AND mod > ?))").bind(at - 6 * 86400000).all();
   const of = (kind) => results.filter((r) => r.kind === kind).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
   const settings = of('settings')[0] ?? {};
   let now;
   try { now = localNow(settings.tz || 'Asia/Kolkata', at); } catch { now = localNow('Asia/Kolkata', at); }
   let fresh = 0;
-  for (const n of due({ events: of('event'), sessions: of('session'), habits: of('habit'), marks: of('mark'), days: of('day'), alarms: of('alarm'), logs: of('log'), settings, ...now, at })) if (await addNudge(d, n.key, n)) { fresh++; if (n.loud && bell?.on) await ringBell(d, bell, n); }
+  for (const n of due({ events: of('event'), sessions: of('session'), habits: of('habit'), marks: of('mark'), days: of('day'), alarms: of('alarm'), logs: of('log'), nights: of('night'), settings, ...now, at })) if (await addNudge(d, n.key, n.kind === 'alarm' && n.loud ? (n.code = secret(), n) : n)) { fresh++; if (n.loud && bell?.on) await ringBell(d, bell, n); }
   if (fresh) await sendAll(d);
   if (now.min === 240) await d.prepare('DELETE FROM nudges WHERE at < ?').bind(at - 3 * 86400000).run();
   return fresh;
@@ -131,9 +132,10 @@ export async function tick(d, at = Date.now()) {
    A web page cannot ring a sleeping phone. The free ntfy app can: it keeps ringing for its
    highest priority until the alarm is dismissed. Its server sees the alarm's name, nothing else. */
 const NTFY = 'https://ntfy.sh';
+const secret = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
 export async function getBell(d) {
   let b = await getMeta(d, 'bell');
-  if (!b) { b = { topic: 'pace-' + [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join(''), on: false, token: '' }; await setMeta(d, 'bell', b); }
+  if (!b) { b = { topic: 'pace-' + secret(), on: false, token: '' }; await setMeta(d, 'bell', b); }
   return { topic: b.topic, on: b.on, token: Boolean(b.token) };
 }
 export async function setBell(d, body, url) {
@@ -146,8 +148,11 @@ export async function setBell(d, body, url) {
 }
 export async function ringBell(d, b, n) {
   const origin = (await getMeta(d, 'origin')) ?? '', go = encodeURIComponent(JSON.stringify({ kind: n.kind, alarm: n.alarm ?? null, event: n.event ?? null, date: n.date ?? null, action: 'open' }));
+  // Buttons on the notification itself. The code only works for this one ring, and only to answer it.
+  const button = (label, act) => ({ action: 'http', label, method: 'POST', url: `${origin}/api/bell/answer`, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: n.key, code: n.code, act }), clear: true });
+  const actions = origin && n.code ? [button(n.alarm === 'wake' ? "I'm up" : 'Stop', 'up'), ...(n.alarm === 'wake' ? [button('Not today', 'off')] : [])] : null;
   const r = await fetch(NTFY, { method: 'POST', headers: { 'content-type': 'application/json', ...(b.token ? { authorization: `Bearer ${b.token}` } : {}) }, signal: AbortSignal.timeout(10000),
-    body: JSON.stringify({ topic: b.topic, title: n.title, message: n.body || 'Now.', priority: 5, tags: ['alarm_clock'], ...(origin ? { click: `${origin}/#go=${go}` } : {}) }) }).catch(() => null);
+    body: JSON.stringify({ topic: b.topic, title: n.title, message: n.body || 'Now.', priority: 5, tags: ['alarm_clock'], ...(actions ? { actions } : {}), ...(origin ? { click: `${origin}/#go=${go}` } : {}) }) }).catch(() => null);
   if (!r?.ok) console.warn('ntfy', r?.status ?? 'unreachable');
   return r?.status ?? 0;
 }
@@ -157,4 +162,18 @@ export async function testBell(d) {
   if (code === 429) throw new Oops(502, 'ntfy is busy with other people on the same server. Make a free ntfy account and paste its token below.');
   if (code === 401 || code === 403) throw new Oops(502, 'ntfy refused that token.');
   if (code !== 200) throw new Oops(502, "ntfy didn't answer. Try again in a minute.");
+}
+
+/** "I'm up" pressed on the notification, without opening Pace. */
+export async function answerBell(d, { key, code, act }, at = Date.now()) {
+  const row = await d.prepare('SELECT data FROM nudges WHERE key = ? AND at > ?').bind(String(key), at - 3 * 3600000).first(), n = row && JSON.parse(row.data);
+  if (!n?.code || typeof code !== 'string' || code !== n.code) throw new Oops(403, 'That button is too old.');
+  const { results } = await d.prepare("SELECT id, kind, data, mod FROM items WHERE deleted = 0 AND (id IN (?, 'settings') OR kind = 'night')").bind(`l-${n.date}`).all();
+  const rows = results.map((r) => ({ ...r, data: JSON.parse(r.data) })), log = rows.find((r) => r.kind === 'log'), nights = rows.filter((r) => r.kind === 'night').map((r) => ({ ...r.data, id: r.id }));
+  const write = (kind, id, data) => ({ kind, id, data, mod: Math.max(Date.now(), (rows.find((r) => r.id === id)?.mod ?? 0) + 1) });
+  if (act === 'off' || n.alarm !== 'wake') return void await sync(d, { since: Number.MAX_SAFE_INTEGER, changes: [write('log', `l-${n.date}`, { ...log?.data, date: n.date, answered: [...new Set([...(log?.data.answered ?? []), n.alarm])] })] });
+  let now; try { now = localNow(rows.find((r) => r.id === 'settings')?.data.tz || 'Asia/Kolkata', at); } catch { now = localNow('Asia/Kolkata', at); }
+  const w = wakeUp({ nights, log: log?.data ?? {}, at, date: n.date, min: now.min, alarm: n.alarm }), changes = [write('log', `l-${n.date}`, w.log)];
+  if (w.night) { const { id, ...data } = w.night; changes.push(write('night', id, data)); }
+  await sync(d, { since: Number.MAX_SAFE_INTEGER, changes });
 }

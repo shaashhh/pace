@@ -171,6 +171,9 @@ DAILY LOG
 {"type":"add_joy","text"}   something good that happened {"type":"add_learned","text","title"?:subject}   something they understood, in their words
 ALARMS
 {"type":"add_alarm","title","time":"HH:MM","days":[] for every day,"date"?:"YYYY-MM-DD" for once,"loud":true} {"type":"change_alarm","id","set":{title,time,days,loud,on}} {"type":"remove_alarm","id"}
+{"type":"shift_alarm","id","date","time":"HH:MM"|null}   only that one day: another time, or null to skip it. Use this for "let me sleep in tomorrow"; change_alarm is for every day
+SLEEP
+{"type":"sleep","state":"bed"|"up"}   when they say they are going to sleep right now, or just woke up
 NOTES AND LISTS
 {"type":"add_note","title","body"?,"items"?:["for checklists"]} {"type":"change_note","id","set":{title,body,add_items:[]}} {"type":"remove_note","id"}
 Tags: ${Object.keys(TAGS).join(', ')}.

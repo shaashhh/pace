@@ -25,9 +25,9 @@ const talk = (on) => (on ? openTalk() : document.body.classList.remove('talking'
 
 function shell() {
   const open = (k) => { document.body.classList.remove('talking'); closeSheet(); openWindow(k); }, item = ([k, name]) => h('button', { 'data-window': k, onclick: () => open(k) }, icon(k), h('span', {}, name));
-  const more = () => sheet(h('div.card.moregrid', {}, WINDOWS.slice(4).map(item), h('button', { onclick: openSettings }, icon('gear'), h('span', {}, 'Settings'))), { label: 'More' });
+  const more = () => sheet(h('div.card.moregrid', {}, WINDOWS.filter(([k]) => !['today', 'calendar', 'goals', 'talk'].includes(k)).map(item), h('button', { onclick: openSettings }, icon('gear'), h('span', {}, 'Settings'))), { label: 'More' });
   document.body.append(h('div', { id: 'sky', 'aria-hidden': 'true' }), h('div.app', {},
-    h('nav.rail', { 'aria-label': 'Windows' }, h('div.brand', {}, h('i'), 'pace'), WINDOWS.map(item), h('button.gear', { onclick: openSettings }, icon('gear'), h('span', {}, 'Settings')), h('button.morebtn', { onclick: more }, icon('more'), h('span', {}, 'More'))),
+    h('nav.rail', { 'aria-label': 'Windows' }, h('div.brand', {}, h('i'), 'pace'), WINDOWS.map(item), h('button.gear', { onclick: openSettings }, icon('gear'), h('span', {}, 'Settings')), h('button.talkdot', { 'data-window': 'talk', 'aria-label': 'Talk to Pace', onclick: () => open('talk') }, h('i')), h('button.morebtn', { onclick: more }, icon('more'), h('span', {}, 'More'))),
     h('header.top', {}, h('div', { id: 'bar' }), h('span', { id: 'net', role: 'status' }), h('div', { id: 'mood', role: 'group', 'aria-label': 'Colour today' })),
     h('div', { id: 'stage' })),
   h('button.fab', { 'aria-label': 'Talk to Pace', title: 'Talk to Pace', onclick: () => talk(true) }, h('i')), h('aside.talk', { 'aria-label': 'Talk' }, h('header', {}, h('b', {}, 'Talk'), h('button.round', { 'aria-label': 'Close', onclick: () => talk(false) }, icon('close'))), talkPanel()));

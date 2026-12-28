@@ -99,7 +99,7 @@ await p.evaluate(async () => (await import('/js/calendar.js')).go('2027-01-15', 
 const m = await device({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await m.getByLabel('Passphrase').fill('wrong one here'); await m.keyboard.press('Enter'); await m.getByText('Wrong passphrase.').waitFor();
 await m.getByLabel('Passphrase').fill('correct horse'); await m.keyboard.press('Enter'); await m.waitForSelector('.app'); await m.locator('[data-window=calendar]').first().click(); await m.locator('.block', { hasText: 'Gym' }).waitFor(); step('phone sees the same plan'); await shot(m, '10-phone-day');
-await m.locator('.fab').click(); await m.waitForTimeout(400); await shot(m, '11-phone-talk'); await m.locator('.talk').getByRole('button', { name: 'Close' }).click();
+await m.locator('.talkdot').click(); await m.waitForTimeout(400); await shot(m, '11-phone-talk'); await m.locator('[data-window=calendar]').first().click();
 await m.locator('.block', { hasText: 'Gym' }).tap(); await m.waitForTimeout(400); await shot(m, '12-phone-event'); await m.getByRole('button', { name: 'Move it' }).click(); await m.waitForTimeout(400); await shot(m, '13-phone-move'); await m.locator('.slots button').first().click();
 await m.clock.runFor(3000); await m.waitForTimeout(500);
 await p.evaluate(async () => { const s = await import('/js/store.js'); await s.sync(); (await import('/js/calendar.js')).go((await import('/js/time.js')).today(), 'week'); });

@@ -190,3 +190,23 @@ test('goals, logs and alarms from the assistant', () => {
   assert.equal(r.problems.length, 3); assert.equal(r.actions[0].goal.steps[1].by, '2027-01-02'); assert.equal(r.actions[0].goal.measure.from, 'screen');
   assert.deepEqual(r.actions[1], { type: 'log', date: t, set: { sleep: 6.5 }, move: { type: 'Gym', mins: 45 } }); assert.equal(r.actions[2].alarm.loud, true);
 });
+
+test('one day can be moved or skipped without touching the rest', async () => {
+  const { ringing, nextRing } = await import('../public/js/alarms.js');
+  const w = { id: 'wake', title: 'Wake', time: 300, days: [], loud: true, on: true }, at = (a, min, x = {}) => ringing({ alarms: [a], date: t, min, ...x }).length, n = '2026-12-29';
+  assert.equal(at({ ...w, only: { [t]: 420 } }, 300), 0); assert.equal(at({ ...w, only: { [t]: 420 } }, 420), 1);
+  assert.equal(at({ ...w, only: { [t]: null } }, 300), 0); assert.equal(at({ ...w, only: { [n]: null } }, 300), 1); assert.equal(at(w, 300, { settings: { alarmsOff: true } }), 0);
+  assert.deepEqual(nextRing(w, t, 600), { date: n, time: 300, moved: false }); assert.deepEqual(nextRing({ ...w, only: { [n]: null } }, t, 600), { date: n, time: null, skipped: true });
+  assert.equal(nextRing({ ...w, on: false }, t, 0), null); assert.equal(nextRing({ ...w, date: '2026-12-01' }, t, 0), null); assert.equal(nextRing({ ...w, days: [0] }, t, 0).date, '2027-01-03');
+});
+
+test('nights: hours come from the two buttons', async () => {
+  const { wakeUp, asleep } = await import('../public/js/alarms.js'), { due } = await import('../src/push.js'), H = 3600000, bed = 1e12;
+  const w = wakeUp({ nights: [{ id: 'n', bed, up: null }], log: { water: 2 }, at: bed + 6.1 * H, date: t, min: 305, alarm: 'wake' });
+  assert.deepEqual(w.log, { water: 2, date: t, up: 305, answered: ['wake'], sleep: 6 }); assert.equal(w.night.up, bed + 6.1 * H);
+  assert.equal(wakeUp({ nights: [{ id: 'n', bed, up: null }], log: {}, at: bed + 20 * H, date: t, min: 1 }).log.sleep, undefined); // forgot the button
+  assert.equal(wakeUp({ nights: [{ id: 'm', bed, up: bed + 5 * H, date: t }, { id: 'n', bed: bed + 8 * H, up: null }], log: {}, at: bed + 9 * H, date: t, min: 1 }).log.sleep, 6); // a nap adds up
+  assert.equal(asleep([{ bed, up: null }], bed + H).bed, bed);
+  const events = [{ id: 'st', title: 'S', date: t, start: 600, dur: 60, tag: 'study', self: true }];
+  assert.equal(due({ events, date: t, min: 600, at: bed + H, nights: [{ bed, up: null }], settings: {} }).length, 0, 'nothing buzzes while asleep');
+});

@@ -1,7 +1,7 @@
 // Lets Pace open with no internet and receive nudges when it is closed.
 // VERSION is a fingerprint of every file below. `npm run stamp` refreshes it, and a
 // test fails if it is stale: without a new one, devices keep the old Pace.
-const VERSION = 'cc53dd8d80';
+const VERSION = 'fc47765064';
 const CACHE = `pace-${VERSION}`;
 const SHELL = ['/', '/app.css', '/manifest.webmanifest', '/fonts/instrument-sans.woff2', '/fonts/doto.woff2', '/fonts/fraunces.woff2', '/fonts/fraunces-italic.woff2', '/icons/icon.svg', '/icons/icon-192.png', '/icons/badge.png',
   ...['actions', 'alarms', 'calendar', 'charts', 'event', 'focus', 'gate', 'goals', 'graph', 'habits', 'home', 'insights', 'main', 'nav', 'notes', 'nudge', 'parse', 'peak', 'plan', 'ring', 'scene', 'settings', 'store', 'tags', 'talk', 'time', 'today', 'ui', 'widgets', 'year'].map((n) => `/js/${n}.js`)];

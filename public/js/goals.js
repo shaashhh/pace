@@ -1,5 +1,5 @@
 // What you are actually after, cut into steps small enough to do.
-import { closeSheet, embers, fill, h, icon, sheet, svg, toast } from './ui.js';
+import { closeSheet, embers, fill, h, icon, narrow, sheet, svg, toast } from './ui.js';
 import { all, get, patch, put, remove, undoable } from './store.js';
 import { goals, habits, isDone, measureNow, nextStep, progress, slots, still } from './plan.js';
 import { addDays, clock, dayLabel, diffDays, feltDay, isDate, today } from './time.js';
@@ -24,7 +24,7 @@ export function tickStep(g, i, from) {
 export const startStep = (g) => { const s = nextStep(g); startFocus({ title: s ? s.t : g.title, tag: g.tag, step: s ? `${s.t}. Just the first bit.` : 'The smallest piece of this.', guess: 25, date: today() }); };
 const stuck = (g) => { const n = still(g); return n < 3 ? '' : n < 6 ? `Quiet for ${n} days. One small step?` : `Quiet for ${n} days. Still want this one? It's fine if not.`; };
 
-let root;
+let root; const opened = new Set();
 function mount(el, bar) {
   bar.append(h('h1', { id: 'title' }, h('strong', {}, 'Goals')), h('button.pillbtn', { onclick: () => editGoal() }, icon('plus'), 'New goal'));
   el.append(root = h('div.goals'));
@@ -38,7 +38,8 @@ function draw() {
     return h('article.goal.glass', { class: g.done ? 'reached' : '', style: { '--c': color(g) } },
       h('header', {}, h('span.face', {}, face(g)), h('button.about', { onclick: () => editGoal(g) }, h('h2', {}, g.title), g.why && h('p', {}, g.why)), ring(progress(g))),
       m && h('div.measure', {}, h('span', {}, `${m.start}${m.unit}`), h('div.meter', {}, h('i', { style: { width: `${progress(g) * 100}%` } })), h('span', {}, `${m.target}${m.unit}`), h('b', {}, `${now}${m.unit} ${m.from ? 'lately' : 'now'}`), !m.from && h('button.link', { onclick: () => askNow(g) }, 'Update')),
-      g.steps?.length > 0 && h('ul.steps', {}, g.steps.map((s, i) => ({ s, i })).filter(({ s }) => !s.done || g.steps.length <= 7).map(({ s, i }) => h('li', { class: `${s.done ? 'done' : ''} ${s === next ? 'next' : ''}` }, h('button.tick', { 'aria-pressed': String(s.done), 'aria-label': s.t, onclick: (e) => tickStep(g, i, e.currentTarget) }, icon('check')), h('span', {}, s.t), s.by && !s.done && h('small', {}, dayLabel(s.by))))),
+      g.steps?.length > 0 && h('ul.steps', {}, g.steps.map((s, i) => ({ s, i })).filter(({ s }) => (narrow() && !opened.has(g.id) ? s === next : !s.done || g.steps.length <= 7)).map(({ s, i }) => h('li', { class: `${s.done ? 'done' : ''} ${s === next ? 'next' : ''}` }, h('button.tick', { 'aria-pressed': String(s.done), 'aria-label': s.t, onclick: (e) => tickStep(g, i, e.currentTarget) }, icon('check')), h('span', {}, s.t), s.by && !s.done && h('small', {}, dayLabel(s.by))))),
+      narrow() && g.steps?.length > 1 && h('button.link.allsteps', { onclick: () => { opened.has(g.id) ? opened.delete(g.id) : opened.add(g.id); draw(); } }, opened.has(g.id) ? 'Fewer' : `All ${g.steps.length} steps`),
       linked.length > 0 && h('div.linked', {}, linked.map((x) => h('div', {}, h('span', {}, `${face(x)} ${x.name}`), h('div', {}, week.map((d) => h('i', { class: isDone(x, d) ? 'on' : '' })))))),
       warn && h('p.stuck', {}, warn),
       h('footer', {}, !g.done && h('button.primary', { onclick: () => startStep(g) }, icon('play'), next ? 'Start next step' : 'Start'), !g.done && h('button', { onclick: () => { openTalk(); send(`Help me plan my goal "${g.title}". Look at what is done, then give me the next few small steps and a time for the first one.`); } }, 'Plan it with me'), left != null && !g.done && h('small', {}, left < 0 ? `Was due ${dayLabel(g.by)}` : left === 0 ? 'Today' : `${left} days left`)));

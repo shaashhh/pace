@@ -1,5 +1,5 @@
 // What the numbers say, in plain words first.
-import { fill, h } from './ui.js';
+import { fill, h, narrow } from './ui.js';
 import { all } from './store.js';
 import { dayOf, events, habitDays, habits, isPast, logOf, sessionFor, truth } from './plan.js';
 import { addDays, clock, dayLabel, expand, feltDay, length, parts, today } from './time.js';
@@ -39,7 +39,7 @@ function draw() {
     h('div.stats', {}, tile(length(sum(done)), 'of real focus'), tile(mine.length ? `${Math.round((began / mine.length) * 100)}%` : 'None yet', 'of your blocks started'), tile(hd ? `${Math.round((hx / hd) * 100)}%` : 'None yet', 'of habits done'), tile(moods.length ? `${moods.filter((d) => d.mood === 'good').length} of ${moods.length}` : 'None yet', 'marked days were good')),
     say.length ? h('div.says', {}, say.map(([n, s]) => h('p', {}, h('b', {}, n), ' ', s))) : h('div.blank', {}, h('h2', {}, 'Not enough to go on yet.'), h('p.dim', {}, 'Press Start on a few blocks and Done when they are done. After three of a kind I can tell you how long things really take you.')),
     done.length ? h('div.chartgrid', {},
-      figure('Focus, day by day', null, columns(range.map((d, i) => ({ label: `${parts(d).d}/${parts(d).m}`, value: Math.round(per.get(d)), tip: dayLabel(d), show: i % Math.ceil(days / 6) === 0 })), { fmt: length, time: true, name: 'Minutes of focus each day' }), ['Day', 'Focus'], range.filter((d) => per.get(d)).reverse().map((d) => [dayLabel(d), length(per.get(d))])),
+      figure('Focus, day by day', null, columns(range.map((d, i) => ({ label: `${parts(d).d}/${parts(d).m}`, value: Math.round(per.get(d)), tip: dayLabel(d), show: i % Math.ceil(days / (narrow() ? 4 : 6)) === 0 })), { fmt: length, time: true, name: 'Minutes of focus each day' }), ['Day', 'Focus'], range.filter((d) => per.get(d)).reverse().map((d) => [dayLabel(d), length(per.get(d))])),
       figure('When you get things done', null, columns(hours.map((v, i) => ({ label: clock(i * 60), value: Math.round(v), tip: `Started between ${clock(i * 60)} and ${clock(i * 60 + 60)}`, show: i % 4 === 0 })), { fmt: length, time: true, name: 'Focus by hour of the day' }), ['Hour', 'Focus'], hours.map((v, i) => [clock(i * 60), length(v)]).filter((r) => r[1] !== '0 min')),
       figure('Where the time went', null, rowsChart(kinds.map(([k, v]) => ({ label: TAGS[k].name, color: TAGS[k].color, bars: [{ value: v, text: length(v), tip: TAGS[k].name, color: 'var(--lamp)' }] })))),
       pairs.length > 0 && figure('Guess and real', 'Typical block, every time you pressed Done.', h('div', {}, h('ul.legend.flat', {}, h('li', {}, h('i', { style: { background: '#6b6760' } }), 'You guessed'), h('li', {}, h('i', { style: { background: 'var(--lamp)' } }), 'It took')),

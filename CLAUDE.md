@@ -10,8 +10,10 @@ plain words, and keep it that way.
   main one. Use `fill(el, ...)` from `ui.js` to redraw, never `replaceChildren` with lists.
 - Write through `put`, `patch`, `remove` in `store.js`; wrap in `undoable` and offer Undo.
 - Alarms: `public/js/alarms.js` decides what is due for both sides; the server rings the phone
-  through ntfy (`src/push.js`), the open app rings by itself (`ring.js`). Loud ones repeat until
-  `answered` is written in that day's `log`.
+  through ntfy (`src/push.js`), the open app rings by itself (`ring.js`, also the Alarms window). Loud ones repeat until
+  `answered` is written in that day's `log`. `only` on an alarm changes single days. The ntfy
+  buttons call `/api/bell/answer` with a one-time code. Sleep is `night` rows from two buttons.
+- Phone styles are one block in `app.css`: Today shows one part at a time, the dot sits in the bar.
 - Personal details live in the owner's data (Settings, You), never in this repository.
 - AI output only ever becomes "actions", checked in `actions.js`, previewed, then confirmed.
 - Times are minutes after midnight in the owner's local time; dates are "YYYY-MM-DD".

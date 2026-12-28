@@ -31,8 +31,9 @@ this repository.
 
 ## Loud alarms (optional)
 
-The clock button on Today. A web page cannot ring a sleeping phone, so Pace asks the free
-[ntfy](https://ntfy.sh) app to. The steps are on that screen. ntfy sees the alarm's name.
+A web page cannot ring a sleeping phone, so Pace asks the free
+[ntfy](https://ntfy.sh) app to. The steps are in the Alarms window. ntfy sees the alarm's name. The wake-up notification has
+an "I'm up" button that stops it for good and notes the time.
 
 ## Install it
 

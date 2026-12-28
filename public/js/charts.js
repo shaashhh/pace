@@ -1,5 +1,7 @@
 // Small charts. One idea each, values on hover or focus, and the numbers behind them.
-import { h, svg } from './ui.js';
+import { h, narrow, svg } from './ui.js';
+/** On a phone the drawing is made phone-sized, so its text is not shrunk. */
+const wide = (w) => (narrow() ? 350 : w);
 
 const tip = () => document.querySelector('.tip') ?? document.body.appendChild(h('div.tip', { hidden: true, role: 'presentation' }));
 export function showTip(x, y, value, label) {
@@ -43,12 +45,12 @@ function steps(max, time) {
   const raw = max / 3, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 3, 5, 10].map((k) => k * p).find((k) => k >= raw); return Array.from({ length: Math.ceil(max / s) + 1 }, (_, i) => i * s); }
 
 /** points: [{ label, value|null, tip }]. Gaps stay gaps. */
-export function line(points, { max = 1, fmt = (v) => v, ticks = [0, max / 2, max], w = 640, H = 210, color = 'var(--lamp)', name = '', none = 'Nothing due' }) {
-  const L = 44, R = 14, T = 12, B = 26, x = (i) => L + (i / Math.max(1, points.length - 1)) * (w - L - R), y = (v) => H - B - (v / max) * (H - B - T);
+export function line(points, { max = 1, fmt = (v) => v, ticks = [0, max / 2, max], w: given = 640, H = 210, color = 'var(--lamp)', name = '', none = 'Nothing due' }) {
+  const w = wide(given), L = 44, R = 14, T = 12, B = 26, x = (i) => L + (i / Math.max(1, points.length - 1)) * (w - L - R), y = (v) => H - B - (v / max) * (H - B - T);
   const runs = []; let run = null;
   points.forEach((p, i) => { if (p.value == null) run = null; else { if (!run) runs.push(run = []); run.push([x(i), y(p.value)]); } });
   const path = (r) => r.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`).join('');
-  const every = Math.max(1, Math.ceil(points.length / 6)), last = points.findLastIndex((p) => p.value != null);
+  const every = Math.max(1, Math.ceil(points.length / (narrow() ? 4 : 6))), last = points.findLastIndex((p) => p.value != null);
   const hair = svg('line', { class: 'hair', y1: T, y2: H - B, visibility: 'hidden' }), dot = svg('circle', { class: 'dotmark', r: 5, visibility: 'hidden', style: { fill: color } });
   const el = box(w, H, [grid(ticks, y, L, w - R, fmt),
     runs.map((r) => svg('path', { class: 'wash', d: `${path(r)}L${r.at(-1)[0]} ${y(0)}L${r[0][0]} ${y(0)}Z`, style: { fill: color } })), runs.map((r) => svg('path', { class: 'stroke', d: r.length > 1 ? path(r) : `${path(r)}h.01`, style: { stroke: color } })),
@@ -65,8 +67,8 @@ export function line(points, { max = 1, fmt = (v) => v, ticks = [0, max / 2, max
 }
 
 /** bars: [{ label, value, tip, show }] standing on one line */
-export function columns(bars, { fmt = (v) => v, w = 640, H = 210, name = '', color = 'var(--lamp)', time = false }) {
-  const top = Math.max(1, ...bars.map((b) => b.value)), t = steps(top, time), max = t.at(-1), L = 44, R = 8, T = 12, B = 26, slot = (w - L - R) / bars.length, bw = Math.min(24, Math.max(2, slot - 2)), y = (v) => H - B - (v / max) * (H - B - T);
+export function columns(bars, { fmt = (v) => v, w: given = 640, H = 210, name = '', color = 'var(--lamp)', time = false }) {
+  const w = wide(given), top = Math.max(1, ...bars.map((b) => b.value)), t = steps(top, time), max = t.at(-1), L = 44, R = 8, T = 12, B = 26, slot = (w - L - R) / bars.length, bw = Math.min(24, Math.max(2, slot - 2)), y = (v) => H - B - (v / max) * (H - B - T);
   return box(w, H, [grid(t, y, L, w - R, fmt), bars.map((b, i) => {
     const x = L + slot * i + (slot - bw) / 2, hh = y(0) - y(b.value), r = Math.min(4, bw / 2, hh);
     return svg('g', { class: 'bar', tabindex: b.value ? 0 : null, ...tipped(fmt(b.value), b.tip ?? b.label) }, svg('rect', { x: L + slot * i, y: T, width: slot, height: H - B - T, fill: 'transparent' }),
