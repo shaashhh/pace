@@ -9,6 +9,11 @@ plain words, and keep it that way.
 - Each window registers itself in `nav.js` with `mount`, `draw` and `leave`. `home.js` is the
   main one. Use `fill(el, ...)` from `ui.js` to redraw, never `replaceChildren` with lists.
 - Write through `put`, `patch`, `remove` in `store.js`; wrap in `undoable` and offer Undo.
+- Calendar: `calendar.js` draws the seven views and the zoom (positions are `--t`/`--s` minutes times
+  `--hour`, so zooming only changes one number); `hands.js` is every drag, key and right click;
+  `series.js` is the pure maths for repeats, lanes and gaps; `ics.js` reads and writes .ics.
+- Today: every block is one entry in `BLOCKS` in `blocks.js` (add one there and it is on the shelf).
+  The owner's layout is `home` in settings.
 - Alarms: `public/js/alarms.js` decides what is due for both sides; the server rings the phone
   through ntfy (`src/push.js`), the open app rings by itself (`ring.js`, also the Alarms window). Loud ones repeat until
   `answered` is written in that day's `log`. `only` on an alarm changes single days. The ntfy
@@ -30,5 +35,6 @@ lamp standing at the current time, a lantern per event. Headings are Fraunces, n
 picked to stay apart for colour-blind eyes; unmarked days stay dark unless switched on.
 
 Checks: `npm test`. With `npm run dev` running on an empty database: `npm run test:e2e`.
-`test/push.mjs` covers notifications and `test/windows.mjs` the other windows; each needs its
+`test/push.mjs` covers notifications, `calendar.mjs` dragging and zoom, `home.mjs` editing Today and
+`windows.mjs` the other windows; each needs its
 own empty server (`PORT`, and `STATE` for its `--persist-to` folder).

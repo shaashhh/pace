@@ -93,7 +93,7 @@ const toggle = (on, label, change) => h('label.switch', {}, h('input', { type: '
 function rearm(id, date, time) { const l = logOf(date); if (date === today() && time > nowMin() && l.answered?.includes(id)) setLog(date, { answered: l.answered.filter((x) => x !== id) }); }
 const only = (a, date, time) => undoable(() => { patch(a.id, { only: onlyOn(a, date, time, today()) }); rearm(a.id, date, time); });
 
-function wakeCard() {
+export function wakeCard() {
   const w = get('wake'), off = settings().alarmsOff;
   if (!w) return h('section.glass.pad.wakecard', {}, h('h2', {}, 'No wake-up yet.'), h('div.row', {}, h('button.primary', { onclick: () => put('alarm', { title: 'Wake up', time: 420, days: [], loud: true, on: true, at: Date.now() }, 'wake') }, 'Add a wake-up')));
   const r = off ? null : nextRing(w, today(), nowMin()), day = r && dayLabel(r.date), shift = (m) => { const t = Math.min(1435, r.time + m); toast(`${clock(t)} ${day}, just once.`, only(w, r.date, t)); };

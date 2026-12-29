@@ -53,8 +53,14 @@ export function remove(id) { const r = items.get(id); if (r && !r.deleted) write
 export function undoable(fn) {
   log = [];
   try { fn(); } finally { var steps = log; log = null; }
-  return () => { for (const [id, kind, was] of steps.reverse()) write(id, kind, was.data, was.deleted); };
+  let used = false;
+  const back = () => { if (used) return false; used = true; for (const [id, kind, was] of steps.reverse()) write(id, kind, was.data, was.deleted); return true; };
+  if (steps.length) { past.push(back); if (past.length > 60) past.shift(); }
+  return back;
 }
+/** Ctrl+Z: takes back the last thing that was not already taken back. */
+const past = [];
+export function undoLast() { while (past.length) if (past.pop()()) return true; return false; }
 
 /* ---------- server ---------- */
 export async function api(path, body) {

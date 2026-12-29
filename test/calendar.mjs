@@ -1,0 +1,68 @@
+// The calendar with real hands: dragging, stretching, zooming, keys, menus, every view.
+// Needs an empty server at PORT.
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const U = `http://localhost:${process.env.PORT}`, SHOTS = process.env.SHOTS, step = (t) => console.log('ok', t), errors = [];
+const b = await chromium.launch(), at = new Date('2027-01-06T11:10:00+05:30'); // a Wednesday
+async function device(o) { const c = await b.newContext({ timezoneId: 'Asia/Kolkata', locale: 'en-IN', ...o }), p = await c.newPage(); c.setDefaultTimeout(4000); p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/40[139]/.test(m.text()) && errors.push(m.text())); await p.clock.install({ time: at }); await p.goto(U); return p; }
+const p = await device({ viewport: { width: 1440, height: 900 } });
+const shot = async (n, q = p) => { if (SHOTS) { await q.waitForTimeout(260); await q.screenshot({ path: `${SHOTS}/${n}.png` }); } };
+await p.getByLabel('Passphrase', { exact: true }).fill('correct horse'); await p.getByLabel('Passphrase again').fill('correct horse'); await p.keyboard.press('Enter'); await p.waitForSelector('.app');
+await p.evaluate(async () => {
+  const s = await import('/js/store.js'), put = (id, title, date, start, dur, tag, x = {}) => s.put('event', { title, date, start, dur, days: 1, tag, self: tag === 'study', step: '', notes: '', repeat: null, ...x }, id);
+  put('a', 'Statistics', '2027-01-06', 600, 60, 'study'); put('b', 'Lunch', '2027-01-06', 780, 60, 'people'); put('lab', 'Lab', '2027-01-04', 900, 120, 'class', { repeat: { freq: 'weekly', interval: 1, days: [1, 4] } }); put('fest', 'College fest', '2027-01-07', null, 0, 'life', { days: 3 }); put('ex', 'Statistics exam', '2027-01-11', 840, 180, 'exam');
+  put('c', 'CAD', '2027-01-08', 660, 90, 'project', { notes: 'Bracket drawing, sheet 2' }); put('d', 'Call home', '2027-01-08', 690, 30, 'people'); s.put('dump', { text: 'Fix cycle brakes', tag: 'life', minutes: 45, at: 1 }, 'bike');
+});
+await p.locator('[data-window=calendar]').first().click(); await p.locator('.block').first().waitFor(); await shot('c1-week');
+const ev = (id) => p.evaluate(async (i) => (await import('/js/store.js')).get(i), id), box = async (l) => (typeof l === 'string' ? p.locator(l) : l).boundingBox();
+const block = (t, i = 0) => p.locator('.block', { hasText: t }).nth(i), hour = () => p.evaluate(async () => (await import('/js/calendar.js')).view.hour);
+async function drag(x0, y0, x1, y1, { keys = [], pause = 0, up = true } = {}) { await p.mouse.move(x0, y0); await p.mouse.down(); for (const k of keys) await p.keyboard.down(k); await p.mouse.move(x0 + 6, y0 + 5); await p.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 }); await p.mouse.move(x1, y1, { steps: 4 }); if (pause) await p.waitForTimeout(pause); if (up) await p.mouse.up(); for (const k of keys) await p.keyboard.up(k); }
+const colX = async (d) => { const r = await box(`.col[data-date="${d}"]`); return r.x + r.width / 2; };
+
+await p.evaluate(() => { document.querySelector('.scroll').scrollTop = 7.5 * 52; });
+let r = await box(block('Statistics')), x = await colX('2027-01-07');
+await drag(r.x + 30, r.y + 20, x, r.y + 20 + 104, { up: false }); await shot('c2-dragging'); assert.equal(await p.locator('.lifted').count(), 1); await p.mouse.up();
+{ const e = await ev('a'); assert.deepEqual([e.date, e.start, e.dur], ['2027-01-07', 720, 60]); } step('drag to another day and time');
+await p.keyboard.press('Control+z'); assert.equal((await ev('a')).start, 600); step('Ctrl Z takes it back');
+r = await box(block('Statistics')); await drag(r.x + 30, r.y + r.height - 3, r.x + 30, r.y + r.height - 3 + 26); assert.deepEqual([(await ev('a')).start, (await ev('a')).dur], [600, 90]);
+r = await box(block('Statistics')); await drag(r.x + 30, r.y + 3, r.x + 30, r.y + 3 - 26); assert.deepEqual([(await ev('a')).start, (await ev('a')).dur], [570, 120]); step('stretch from the bottom and from the top');
+r = await box(block('Statistics')); await drag(r.x + 30, r.y + 40, r.x + 34, r.y + 40 + 9, { keys: ['Shift'] }); assert.equal((await ev('a')).start % 5, 0); assert.notEqual((await ev('a')).start % 15, 0); step('Shift gives five-minute steps');
+r = await box(block('Lunch')); await drag(r.x + 30, r.y + 20, r.x + 30, r.y + 20 + 208, { keys: ['Alt'] }); assert.equal(await block('Lunch', 1).count(), 1); assert.equal((await ev('b')).start, 780); step('Alt copies');
+r = await box(block('Lunch')); await drag(r.x + 30, r.y + 20, r.x + 200, r.y + 90, { up: false }); await p.keyboard.press('Escape'); await p.mouse.up(); assert.equal((await ev('b')).start, 780); assert.equal(await p.locator('.held').count(), 0); step('Escape drops it back');
+r = await box(block('CAD')); { const s = await box('.slot[data-date="2027-01-05"]'); await drag(r.x + 20, r.y + 40, s.x + 30, s.y + 10); } assert.deepEqual([(await ev('c')).date, (await ev('c')).start], ['2027-01-05', null]);
+{ const s = await box(p.locator('.allday .chip', { hasText: 'CAD' })); await drag(s.x + 20, s.y + 10, await colX('2027-01-08'), r.y + 40); } assert.equal((await ev('c')).date, '2027-01-08'); assert.ok((await ev('c')).start != null); step('into all day and back out');
+{ const s = await box(p.locator('.allday .chip', { hasText: 'College fest' })); assert.ok(s.width > 370, 'one bar over three days'); await drag(s.x + s.width - 3, s.y + 10, (await colX('2027-01-10')), s.y + 10); } assert.equal((await ev('fest')).days, 4); step('long events are one bar, and stretch');
+r = await box(block('Lab', 1)); await drag(r.x + 30, r.y + 40, r.x + 30, r.y + 40 + 52); await p.getByRole('button', { name: 'All of them' }).click(); assert.deepEqual([(await ev('lab')).start, (await ev('lab')).except ?? []], [960, []]); step('repeating: move one, then all of them');
+await p.mouse.move(700, 600); r = await box('.scroll'); await drag((await box(block('Lunch'))).x + 30, (await box(block('Lunch'))).y + 20, r.x + r.width - 8, 600, { pause: 1100, up: false }); await p.locator('.col[data-date="2027-01-13"]').waitFor(); await p.mouse.move(await colX('2027-01-13'), 600, { steps: 3 }); await p.mouse.up(); assert.equal((await ev('b')).date, '2027-01-13'); step('holding at the edge turns the week'); await p.keyboard.press('t');
+
+// making things
+r = await box('.col[data-date="2027-01-09"]'); const y0 = (await box('.scroll')).y + 210; await drag(r.x + 40, y0, r.x + 40, y0 + 78); await p.getByLabel('Title').fill('gym 7-8pm'); await p.locator('.said').getByText('7–8pm').waitFor(); await shot('c3-quick'); await p.keyboard.press('Enter'); await block('Gym').getByText('7–8pm').waitFor(); step('quick add reads the time you type');
+{ const t = await box('.trayitem'), s = await box('.scroll'); await drag(t.x + 60, t.y + 14, await colX('2027-01-05'), s.y + 160); } assert.equal(await block('Fix cycle brakes').count(), 1); assert.equal(await ev('bike'), null); step('a thought dragged in from the side gets a time');
+await block('Fix cycle brakes').click({ button: 'right' }); await shot('c4-menu'); await p.locator('.menu').getByRole('menuitem', { name: /Duplicate/ }).click(); assert.equal(await block('Fix cycle brakes', 1).count(), 1); step('right click');
+await block('Call home').focus(); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Shift+ArrowDown'); await p.keyboard.press('ArrowLeft'); assert.deepEqual([(await ev('d')).date, (await ev('d')).start, (await ev('d')).dur], ['2027-01-07', 705, 45]); await p.keyboard.press('Control+c'); r = await box('.col[data-date="2027-01-10"]'); await p.mouse.click(r.x + 60, y0 + 100); await p.keyboard.press('Escape'); await p.keyboard.press('Control+v'); assert.equal(await block('Call home', 1).count(), 1); await p.keyboard.press('Delete'); assert.equal(await p.locator('.block', { hasText: 'Call home' }).count(), 1); step('keys: move, stretch, copy, paste, delete');
+
+// zoom
+const h0 = await hour(); await p.mouse.move(700, 600); const under = () => p.evaluate(() => { const s = document.querySelector('.scroll'), r = s.getBoundingClientRect(); return (s.scrollTop + 600 - r.top) / parseFloat(getComputedStyle(document.querySelector('#calendar')).getPropertyValue('--hour')); }), u0 = await under();
+await p.keyboard.down('Control'); for (let i = 0; i < 6; i++) await p.mouse.wheel(0, -120); await p.keyboard.up('Control'); await p.waitForTimeout(260); assert.ok((await hour()) > h0 * 2); assert.ok(Math.abs((await under()) - u0) < 0.2, 'the time under the mouse stays put'); await p.locator('.hours .part').first().waitFor(); await shot('c5-zoomed');
+await p.getByRole('button', { name: 'Fit day' }).click(); await p.waitForTimeout(500); await p.clock.runFor(400); await p.waitForTimeout(300); await p.locator('.zoom input').evaluate((i) => { i.value = i.min; i.dispatchEvent(new Event('input')); }); await p.waitForTimeout(250); await p.clock.runFor(300); assert.equal(Math.round(await hour()), 20); await shot('c6-far'); await p.locator('.zoom input').evaluate((i) => { i.value = Math.log(52); i.dispatchEvent(new Event('input')); }); await p.clock.runFor(300); step('zoom: wheel, slider, fit');
+
+// every view
+for (const [k, sel] of [['x', '.col'], ['b', '.col'], ['m', '.weekrow'], ['y', '.minical'], ['l', '.agenda section'], ['d', '.col']]) { await p.keyboard.press(k); await p.locator(`#calendar ${sel}`).first().waitFor(); await shot(`c7-${k}`); } assert.equal(await p.locator('.col').count(), 1); step('every view opens');
+await p.keyboard.press('m'); { const a = await box(p.locator('.weekrow .chip', { hasText: 'CAD' })), c = await box('.cell[data-date="2027-01-20"]'); const was = (await ev('c')).start; await drag(a.x + 20, a.y + 8, c.x + 60, c.y + 60); assert.deepEqual([(await ev('c')).date, (await ev('c')).start], ['2027-01-20', was]); }
+{ const a = await box('.cell[data-date="2027-01-25"]'), c = await box('.cell[data-date="2027-01-27"]'); await drag(a.x + 50, a.y + 60, c.x + 50, c.y + 60); await p.getByLabel('Title').fill('Trip'); await p.keyboard.press('Enter'); await p.locator('.chip', { hasText: 'Trip' }).waitFor(); const t = await p.evaluate(async () => (await import('/js/store.js')).all('event').find((e) => e.title === 'Trip')); assert.deepEqual([t.date, t.days], ['2027-01-25', 3]); } step('month: move a day, draw a trip across days');
+await p.getByLabel('Find in calendar').fill('exam'); await p.locator('.arow', { hasText: 'Statistics exam' }).waitFor(); assert.equal(await p.locator('.arow').count(), 1); await p.getByLabel('Find in calendar').fill(''); await p.locator('.weekrow').first().waitFor(); await p.locator('.kinds button', { hasText: 'Class' }).click(); assert.equal(await p.locator('.chip', { hasText: 'Lab' }).count(), 0); await p.locator('.kinds button', { hasText: 'Class' }).click(); step('find, and hide a kind');
+
+// a calendar file
+await p.locator('.gear').click(); { const [f] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Load a file' }).click()]); await f.setFiles({ name: 'c.ics', mimeType: 'text/calendar', buffer: Buffer.from('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:9\r\nDTSTART:20270115T043000Z\r\nDTEND:20270115T053000Z\r\nSUMMARY:Guest lecture\r\nEND:VEVENT\r\nEND:VCALENDAR') }); } await p.getByText('1 event added').waitFor(); assert.equal((await p.evaluate(async () => (await import('/js/store.js')).all('event').find((e) => e.title === 'Guest lecture'))).start, 600); step('an .ics file loads, in local time');
+await p.evaluate(async () => (await import('/js/store.js')).sync());
+
+// a finger
+const m = await device({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true }); await m.getByLabel('Passphrase').fill('correct horse'); await m.keyboard.press('Enter'); await m.waitForSelector('.app'); await m.locator('[data-window=calendar]').first().click(); await m.locator('.block', { hasText: 'Statistics' }).waitFor(); await shot('c8-phone', m);
+const cdp = await m.context().newCDPSession(m), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+const s0 = await m.locator('.block', { hasText: 'Statistics' }).boundingBox(), before = await m.evaluate(async () => (await import('/js/store.js')).get('a').start);
+await touch('touchStart', [[s0.x + 90, s0.y + 20]]); await m.clock.runFor(400); await m.waitForTimeout(60); for (let i = 1; i <= 6; i++) await touch('touchMove', [[s0.x + 90, s0.y + 20 + i * 18]]); await touch('touchEnd', []); await m.waitForTimeout(100);
+assert.ok((await m.evaluate(async () => (await import('/js/store.js')).get('a').start)) >= before + 90); step('phone: press, hold and drag');
+const hm = () => m.evaluate(async () => (await import('/js/calendar.js')).view.hour), h1 = await hm(); await touch('touchStart', [[200, 500], [200, 560]]); for (let i = 1; i <= 6; i++) await touch('touchMove', [[200, 500 - i * 12], [200, 560 + i * 12]]); await touch('touchEnd', []); assert.ok((await hm()) > h1 * 1.6); await m.clock.runFor(300); await shot('c9-phone-pinch', m); step('phone: pinch to zoom');
+await m.locator('.modemore').click(); await shot('c10-phone-menu', m); await m.getByRole('menuitemcheckbox', { name: 'Year' }).click(); await m.locator('.minical').first().waitFor(); await shot('c11-phone-year', m); await m.locator('.modemore').click(); await m.getByRole('menuitemcheckbox', { name: 'List' }).click(); await shot('c12-phone-list', m); assert.ok(await m.evaluate(() => document.querySelector('#stage').scrollWidth <= innerWidth + 1)); step('phone: menu, year, list');
+assert.deepEqual(errors, []); step('no browser errors'); await b.close();

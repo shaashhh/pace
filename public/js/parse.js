@@ -19,7 +19,7 @@ function hour(h, m, ap, hint) {
   return h * 60 + m;
 }
 
-function findDate(s, t) {
+export function findDate(s, t) {
   const p = parts(t);
   const end = new RegExp(`\\b(?:the )?end of (?:the |this )?(?:(month|week|year)|${MO})\\b`, 'i').exec(s);
   if (end) {

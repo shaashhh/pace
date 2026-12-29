@@ -1,8 +1,9 @@
 import { $, closeSheet, h, icon, narrow, sheet, sheetOpen, toast } from './ui.js';
-import { api, net, setSettings, settings, startSync, sync, watch } from './store.js';
+import { api, net, setSettings, settings, startSync, sync, undoLast, watch } from './store.js';
 import { nowMin, today } from './time.js';
-import { drawCalendar, go, moveLamp, step, view } from './calendar.js';
-import { editEvent } from './event.js';
+import { drawCalendar, fitDay, go, moveLamp, step, toggleSide, view, zoom } from './calendar.js';
+import { keys } from './hands.js';
+import { quickAdd } from './event.js';
 import { drawTalk, openTalk, setAi, talkPanel, tidy } from './talk.js';
 import { drawFocus, sweep } from './focus.js';
 import { checkNudges, handle } from './nudge.js';
@@ -50,11 +51,17 @@ async function draw() {
   drawWindow(); drawSky(); drawTalk(); drawFocus(); drawMood(); drawNet();
 }
 
+function shortcuts() {
+  const row = (k, t) => h('div', {}, h('kbd', {}, k), h('span', {}, t));
+  sheet(h('div.card.keys', {}, h('h2', {}, 'Keys'), h('div.keylist', {}, [['D X W B', 'Day, 3 days, week, 2 weeks'], ['M Y L', 'Month, year, list'], ['T', 'Today'], ['N', 'New block'], ['+ - 0', 'Zoom in, out, fit my day'], ['Ctrl scroll', 'Zoom where you point'], ['Arrows', 'Turn the page, or move the chosen block'], ['Shift \u2191 \u2193', 'Make the chosen block longer or shorter'], ['Alt drag', 'Copy instead of move'], ['Shift drag', 'Five-minute steps'], ['Ctrl D C X V', 'Duplicate, copy, cut, paste'], ['Del', 'Delete'], ['Ctrl Z', 'Take it back'], ['\\', 'Side panel'], ['/', 'Talk'], ['1 to 9', 'The other windows']].map(([a, b]) => row(a, b)))), { label: 'Keys' });
+}
 function keysDown(e) {
   if (e.key === 'Escape' && document.body.classList.contains('talking') && !sheetOpen()) return talk(false);
-  if (e.ctrlKey || e.metaKey || e.altKey || sheetOpen() || $('.focus') || $('.gate') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-  const cal = nav.at === 'calendar' && { t: () => go(today()), d: () => go(view.date, 'day'), w: () => go(view.date, 'week'), m: () => go(view.date, 'month'), ArrowLeft: () => step(-1), ArrowRight: () => step(1) };
-  const act = cal?.[e.key] ?? { n: () => editEvent({ date: nav.at === 'calendar' ? view.date : today() }), '/': () => talk(true) }[e.key] ?? (WINDOWS[+e.key - 1] && (() => openWindow(WINDOWS[+e.key - 1][0])));
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !$('.focus') && !/INPUT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); return void toast(undoLast() ? 'Taken back.' : 'Nothing left to take back.'); }
+  if (nav.at === 'calendar' && !sheetOpen() && !$('.focus, .gate, .menu') && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && keys(e)) return e.preventDefault();
+  if (e.ctrlKey || e.metaKey || e.altKey || $('.menu') || sheetOpen() || $('.focus') || $('.gate') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  const cal = nav.at === 'calendar' && { t: () => go(today()), d: () => go(view.date, 'day'), w: () => go(view.date, 'week'), m: () => go(view.date, 'month'), x: () => go(view.date, 'three'), b: () => go(view.date, 'two'), y: () => go(view.date, 'year'), l: () => go(view.date, 'list'), '+': () => zoom(1.3), '=': () => zoom(1.3), '-': () => zoom(0.77), 0: () => fitDay(false), '\\': toggleSide, '?': shortcuts, ArrowLeft: () => step(-1), ArrowRight: () => step(1) };
+  const act = cal?.[e.key] ?? { n: () => quickAdd({ date: nav.at === 'calendar' ? view.date : today(), start: Math.min(1380, Math.ceil(nowMin() / 30) * 30), dur: 60 }), '/': () => talk(true) }[e.key] ?? (WINDOWS[+e.key - 1] && (() => openWindow(WINDOWS[+e.key - 1][0])));
   if (act) { e.preventDefault(); act(); }
 }
 
@@ -103,7 +110,7 @@ async function main() {
   addEventListener('resize', () => {
     if (innerWidth === w && view.mode !== 'month') return drawSky();
     w = innerWidth;
-    if (thin !== narrow()) { thin = narrow(); const b = $('[data-mode=week]'); if (b) b.textContent = thin ? '3 days' : 'Week'; }
+    if (thin !== narrow()) { thin = narrow(); }
     drawSky();
     if (nav.at === 'calendar') { drawNow(); drawCalendar(); }
   });

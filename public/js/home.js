@@ -1,11 +1,12 @@
 // The main window: the walk along the top, the calendar under it.
 import { closeSheet, fill, h, icon, narrow, sheet, toast } from './ui.js';
-import { patch, undoable } from './store.js';
+import { all, patch, put, remove, undoable } from './store.js';
 import { events, firstStep, habits, isDone, isNow, isOn, nowAndNext, running, sessionFor, slipped, until, voice } from './plan.js';
 import { addDays, clock, dayLabel, diffDays, expand, feltDay, length, nowMin, ROLL, today } from './time.js';
-import { TAGS } from './tags.js';
-import { drawCalendar, go, step, view } from './calendar.js';
-import { editEvent, moveIt, openEvent } from './event.js';
+import { guessTag, TAGS } from './tags.js';
+import { drawCalendar, go, MODES, setTray, step, view, viewMenu } from './calendar.js';
+import { carry } from './hands.js';
+import { moveIt, openEvent, quickAdd } from './event.js';
 import { showFocus, startFocus } from './focus.js';
 import { ringButton } from './habits.js';
 import { drawScene } from './scene.js';
@@ -17,15 +18,22 @@ const folded = () => localStorage.getItem('pace-fold') === '1';
 export const begin = (x) => startFocus({ title: x.ev.title, tag: x.ev.tag, step: firstStep(x.ev), guess: x.dur, eventId: x.id, date: x.date });
 
 function mount(el, bar) {
-  const mode = (m, label) => h('button', { 'data-mode': m, onclick: () => go(view.date, m) }, label);
+  const mode = (m) => h('button', { 'data-mode': m, onclick: () => { view.find = ''; go(view.date, m); } }, MODES.find(([k]) => k === m)[1]);
   bar.append(h('h1', { id: 'title' }), h('div.nav', {}, h('button.round', { 'aria-label': 'Back', onclick: () => step(-1) }, icon('left')), h('button.today', { onclick: () => go(today()) }, 'Today'), h('button.round', { 'aria-label': 'Forward', onclick: () => step(1) }, icon('right'))),
-    h('div.modes', { role: 'group', 'aria-label': 'View' }, mode('day', 'Day'), mode('week', narrow() ? '3 days' : 'Week'), mode('month', 'Month')), h('button.pillbtn.add', { 'aria-label': 'New block', onclick: () => editEvent({ date: view.date }) }, icon('plus'), h('span', {}, 'New')));
+    h('div.modes', { role: 'group', 'aria-label': 'View' }, mode('day'), mode('three'), mode('week'), mode('month'), h('button.modemore', { 'aria-label': 'More views and options', onclick: (e) => viewMenu(e.currentTarget.getBoundingClientRect()) }, h('b'), icon('down'))), h('button.pillbtn.add', { 'aria-label': 'New block', onclick: (e) => quickAdd({ date: view.date, start: Math.min(1380, Math.ceil(nowMin() / 30) * 30), dur: 60 }, e.currentTarget.getBoundingClientRect()) }, icon('plus'), h('span', {}, 'New')));
   const fold = h('button.round.fold', { 'aria-label': 'Hide or show the walk', onclick: () => { localStorage.setItem('pace-fold', folded() ? '0' : '1'); shape(); draw(); } }, icon('fold'));
   const scene = h('section.scene', { 'aria-label': 'Now' }, land = h('div.land'), words = h('div.words'), extra = h('div.extra'), fold), shape = () => scene.classList.toggle('folded', folded());
   land.addEventListener('pointerover', (e) => { const l = e.target.closest('.lantern'); if (!l) return hideTip(); const r = l.getBoundingClientRect(), [a, b] = l.dataset.tip.split('\n'); showTip(r.left + r.width / 2, r.top, a, b); });
   land.addEventListener('pointerleave', hideTip);
   shape();
-  el.append(scene, h('main', { id: 'calendar' }));
+  setTray(tray);
+  el.append(scene, h('div.calrow', {}, h('main', { id: 'calendar' }), h('aside.calside', { 'aria-label': 'Beside the calendar', hidden: true })));
+}
+/** Thoughts with no time yet. Drag one onto the calendar and it has one. */
+function tray() {
+  const list = all('dump').filter((x) => !x.done).sort((a, b) => b.at - a.at);
+  return h('div.tray', {}, h('h3', {}, 'Waiting for a time'), list.length ? list.slice(0, 12).map((x) => h('div.trayitem', { style: { '--c': (TAGS[x.tag] ?? TAGS.other).color }, onpointerdown: (e) => carry(e, { title: x.text, dur: x.minutes ?? 30, tag: x.tag, land: (to) => { put('event', { title: x.text, date: to.date, start: to.start, dur: to.start == null ? 0 : to.dur, days: 1, tag: x.tag ?? 'other', self: true, step: x.step ?? '', notes: '', repeat: null }); remove(x.id); } }) }, h('i.dot'), h('span', {}, x.text), h('small', {}, `${x.minutes ?? 30}m`))) : h('p.dim', {}, 'Nothing. Type below, then drag it across.'),
+    h('form', { onsubmit: (e) => { e.preventDefault(); const i = e.currentTarget.firstChild, text = i.value.trim(); if (text) put('dump', { text, tag: guessTag(text), at: Date.now() }); } }, h('input', { placeholder: 'Something to fit in', 'aria-label': 'Something to fit in', maxLength: 200 })));
 }
 export function drawNow() {
   if (nav.at !== 'calendar' || !land) return;

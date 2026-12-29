@@ -3,9 +3,11 @@ import { patch, put, remove, undoable } from './store.js';
 import { firstStep, honest, isNow, isPast, runUp, sessionFor, slots } from './plan.js';
 import { addDays, clock, dayLabel, DAY_NAMES, diffDays, dow, isDate, length, nowMin, span, today, toHHMM, toMin } from './time.js';
 import { guessTag, SELF_START, TAGS } from './tags.js';
-import { go, place } from './calendar.js';
+import { go, place, reveal } from './calendar.js';
 import { startFocus } from './focus.js';
 import { propose } from './talk.js';
+import { findDate, readText } from './parse.js';
+import { checkActions } from './actions.js';
 
 export function repeatText(r) {
   if (!r) return '';
@@ -16,7 +18,7 @@ export function repeatText(r) {
 }
 
 /* ---------- looking at one block ---------- */
-export function openEvent(o) {
+export function openEvent(o, at) {
   const e = o.ev, ses = sessionFor(o), tag = TAGS[e.tag] ?? TAGS.other, over = isPast(o), real = honest(e.tag, o.dur);
   const canStart = o.start != null && !ses && (e.self || isNow(o)) && diffDays(today(), o.date) <= 0;
   sheet(h('div.card', { style: { '--c': tag.color } },
@@ -35,8 +37,8 @@ export function openEvent(o) {
       e.self && !ses && o.start != null && h('button', { onclick: () => shrink(o) }, 'Shrink it'),
       o.start != null && !ses && h('button', { onclick: () => moveIt(o) }, 'Move it'),
       e.tag === 'exam' && diffDays(today(), o.date) > 0 && h('button.primary', { onclick: () => planExam(o) }, 'Plan the run-up')),
-    h('footer', {}, h('button.link', { onclick: () => editEvent(o) }, 'Edit'), h('button.link.warn', { onclick: () => del(o) }, 'Delete'))),
-  { label: e.title });
+    h('footer', {}, h('button.link', { onclick: () => editEvent(o) }, 'Edit'), h('button.link', { onclick: () => { const { id, repeat, except, ...rest } = e; closeSheet(); toast('Copied, right after it. Drag it where it goes.', undoable(() => put('event', { ...rest, repeat: null, date: o.date, start: o.start == null ? null : Math.min(1435, o.start + o.dur) }))); } }, 'Duplicate'), h('button.link.warn', { onclick: () => del(o) }, 'Delete'))),
+  { label: e.title, at });
 }
 
 const pullNow = (o) => { const id = place(o, { date: today(), start: nowMin() }); startFocus({ title: o.ev.title, tag: o.ev.tag, step: firstStep(o.ev), guess: o.dur, eventId: id, date: today() }); };
@@ -70,7 +72,7 @@ function planExam(o) {
   go(actions[0].event.date);
 }
 
-function del(o) {
+export function del(o) {
   const wipe = (fn, text) => { const undo = undoable(fn); closeSheet(); toast(text, undo); };
   if (!o.ev.repeat) return wipe(() => remove(o.id), 'Deleted.');
   sheet(h('div.card', {}, h('h2', {}, 'Delete which ones?'), h('div.row', {},
@@ -79,10 +81,33 @@ function del(o) {
     h('button', { onclick: () => wipe(() => remove(o.id), 'Deleted all of them.') }, 'All of them'))), { label: 'Delete' });
 }
 
+/* ---------- the quick way: a name and Enter ---------- */
+/** to: { date, start, dur, days }. The title may carry its own time: "gym 7-8pm every monday". */
+export function quickAdd(to, at, { box, onclose } = {}) {
+  let slot = { dur: 60, days: 1, ...to }, tag = 'study', touched = false, read = null;
+  const title = h('input.title', { placeholder: 'What is it?', 'aria-label': 'Title', maxLength: 200, autocomplete: 'off' }), said = h('p.said');
+  const tags = h('div.dots8', { role: 'radiogroup', 'aria-label': 'Kind' }, Object.entries(TAGS).map(([k, t]) => h('button', { type: 'button', role: 'radio', 'data-tag': k, title: t.name, 'aria-label': t.name, style: { '--c': t.color }, onclick: () => { touched = true; tag = k; paint(); title.focus(); } }, h('i')))), kind = h('span.dim');
+  const words = (x) => `${dayLabel(x.date).replace(/^./, (c) => c.toUpperCase())}${x.start == null ? `${x.days > 1 ? ` to ${dayLabel(addDays(x.date, x.days - 1))}` : ', all day'}` : `, ${span(x.start, x.dur)}`}${x.repeat ? `. ${repeatText(x.repeat)}` : ''}`;
+  const now = () => ({ ...slot, title: title.value.trim(), ...(read ?? {}) });
+  const paint = () => { tags.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.tag === tag))); kind.textContent = TAGS[tag].name; const x = now(); said.textContent = words(x); if (box) { box.style.setProperty('--c', TAGS[tag].color); box.firstChild.textContent = x.title || 'New'; if (x.start != null) { box.style.setProperty('--t', x.start); box.style.setProperty('--s', x.dur); box.lastChild.textContent = span(x.start, x.dur); } } form.style.setProperty('--c', TAGS[tag].color); };
+  title.addEventListener('input', () => {
+    const v = title.value.trim(), a = v ? checkActions(readText(v, slot.date).slice(0, 1), { events: new Map(), dump: new Map() }).actions[0]?.event : null, day = v && findDate(` ${v} `, today());
+    read = a && (a.start != null || a.repeat || day) ? { title: a.title, ...(a.start != null ? { start: a.start, dur: a.dur, days: 1 } : {}), ...(a.repeat ? { repeat: a.repeat, date: a.date } : {}), ...(day && !a.repeat ? { date: day[1] } : {}) } : null;
+    if (!touched) { const g = guessTag(v); tag = g === 'other' ? 'study' : g; }
+    paint();
+  });
+  const form = h('form.card.quick', { onsubmit: (e) => {
+    e.preventDefault(); const x = now(); if (!x.title) return title.focus();
+    const undo = undoable(() => put('event', { title: x.title, date: x.date, start: x.start ?? null, dur: x.start == null ? 0 : x.dur, days: x.start == null ? x.days : 1, tag, self: SELF_START.has(tag), step: '', notes: '', repeat: x.repeat ?? null }));
+    closeSheet(); toast(`${x.title}. ${words(x)}.`, undo); requestAnimationFrame(() => reveal(x.date, x.start));
+  } }, title, said, h('div.line', {}, tags, kind), h('div.row.end', {}, h('button.link', { type: 'button', onclick: () => { const x = now(); closeSheet(); editEvent({ ...x, fill: { title: x.title, tag, self: SELF_START.has(tag), days: x.days, repeat: x.repeat ?? null } }); } }, 'More options'), h('button.primary', {}, 'Save')));
+  paint(); sheet(form, { label: 'New block', at, onclose }); title.focus();
+}
+
 /* ---------- making or editing a block ---------- */
 export function editEvent(o) {
-  const old = o.ev, e = { title: '', tag: 'study', self: true, step: '', notes: '', repeat: null, days: 1, dur: o.dur ?? 60, ...old, date: o.date, start: o.start === undefined ? 540 : o.start };
-  let tag = e.tag, touchedTag = Boolean(old), touchedSelf = Boolean(old);
+  const old = o.ev, e = { title: '', tag: 'study', self: true, step: '', notes: '', repeat: null, days: 1, dur: o.dur ?? 60, ...o.fill, ...old, date: o.date, start: o.start === undefined ? 540 : o.start };
+  let tag = e.tag, touchedTag = Boolean(old || o.fill?.title), touchedSelf = Boolean(old);
   const f = {
     title: h('input.title', { value: e.title, placeholder: 'What is it?', 'aria-label': 'Title', maxLength: 200, autocomplete: 'off', autofocus: true }),
     date: h('input', { type: 'date', value: e.date, required: true, 'aria-label': 'Date' }),

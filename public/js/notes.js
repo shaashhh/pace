@@ -6,7 +6,7 @@ import { guessTag } from './tags.js';
 
 let grid, dump, find;
 const notes = () => all('note').sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (b.at ?? 0) - (a.at ?? 0));
-const flip = (n, i, from) => { const items = n.items.map((x, j) => (j === i ? { ...x, done: !x.done } : x)); if (items[i].done) embers(from); patch(n.id, { items }); };
+export const flip = (n, i, from) => { const items = n.items.map((x, j) => (j === i ? { ...x, done: !x.done } : x)); if (items[i].done) embers(from); patch(n.id, { items }); };
 
 function mount(el, bar) {
   find = h('input', { type: 'search', placeholder: 'Find', 'aria-label': 'Find a note', oninput: () => draw() });

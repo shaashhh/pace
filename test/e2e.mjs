@@ -50,7 +50,7 @@ const drag = async (from, to) => {
 };
 await drag(15.1, 16);
 await p.getByLabel('Title').fill('Study thermo unit 3'); assert.equal(await p.locator('[data-tag=study]').getAttribute('aria-checked'), 'true');
-await p.getByLabel('First step').fill('Open the thermo PDF. Just open it.'); await shot(p, '02-edit');
+await p.getByRole('button', { name: 'More options' }).click(); assert.equal(await p.getByLabel('Title').inputValue(), 'Study thermo unit 3'); await p.getByLabel('First step').fill('Open the thermo PDF. Just open it.'); await shot(p, '02-edit');
 await p.getByRole('button', { name: 'Save' }).click();
 await p.locator('.block.lit').waitFor(); assert.match(await p.locator('.block.lit small').textContent(), /3–4pm/); step('drag to create, current block is lit');
 await drag(18, 19); await p.getByLabel('Title').fill('Gym'); assert.equal(await p.locator('[data-tag=body]').getAttribute('aria-checked'), 'true'); await p.getByRole('button', { name: 'Save' }).click();
@@ -104,7 +104,7 @@ await m.locator('.block', { hasText: 'Gym' }).tap(); await m.waitForTimeout(400)
 await m.clock.runFor(3000); await m.waitForTimeout(500);
 await p.evaluate(async () => { const s = await import('/js/store.js'); await s.sync(); (await import('/js/calendar.js')).go((await import('/js/time.js')).today(), 'week'); });
 assert.equal(await p.locator('.block', { hasText: 'Gym' }).getByText('8–9pm').count(), 0); step('a move on the phone reaches the laptop');
-await m.locator('[data-mode=month]').click(); await shot(m, '14-phone-month'); await m.locator('[data-mode=week]').click(); await shot(m, '15-phone-3day');
+await m.locator('[data-mode=month]').click(); await shot(m, '14-phone-month'); await m.locator('[data-mode=three]').click(); await shot(m, '15-phone-3day');
 await m.waitForFunction(async () => Boolean(await caches.match('/js/year.js')));
 await m.context().setOffline(true); await m.reload(); await m.waitForSelector('.app'); await m.evaluate(async () => (await import('/js/store.js')).put('dump', { text: 'offline thought', at: Date.now() }, 'offthought')); await m.context().setOffline(false);
 await m.evaluate(async () => (await import('/js/store.js')).sync()); await p.evaluate(async () => (await import('/js/store.js')).sync()); assert.equal(await p.evaluate(async () => (await import('/js/store.js')).get('offthought')?.text), 'offline thought'); step('works offline, syncs after');

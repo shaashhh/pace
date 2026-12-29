@@ -210,3 +210,25 @@ test('nights: hours come from the two buttons', async () => {
   const events = [{ id: 'st', title: 'S', date: t, start: 600, dur: 60, tag: 'study', self: true }];
   assert.equal(due({ events, date: t, min: 600, at: bed + H, nights: [{ bed, up: null }], settings: {} }).length, 0, 'nothing buzzes while asleep');
 });
+
+test('repeating events: change all, or from a day on', async () => {
+  const { reseries, lanes, columns, gaps } = await import('../public/js/series.js');
+  const ev = { id: 'a', title: 'Lab', date: '2026-12-28', start: 600, dur: 60, repeat: { freq: 'weekly', interval: 1, days: [1, 3], until: '2027-01-31' }, except: ['2027-01-06'] };
+  const all = reseries(ev, '2027-01-04', { date: '2027-01-05', start: 660, dur: 60 }, 'all');
+  assert.deepEqual([all.patch.date, all.patch.start, all.patch.repeat.days, all.patch.except, all.create], ['2026-12-29', 660, [2, 4], ['2027-01-07'], null]);
+  const later = reseries(ev, '2027-01-04', { date: '2027-01-04', start: 700, dur: 30 }, 'later');
+  assert.equal(later.patch.repeat.until, '2027-01-03'); assert.deepEqual([later.create.date, later.create.start, later.create.id, later.create.except], ['2027-01-04', 700, undefined, ['2027-01-06']]);
+  assert.equal(reseries(ev, '2026-12-28', { date: '2026-12-27', start: 0, dur: 5 }, 'later').patch.repeat.days[0], 0);
+  assert.deepEqual(lanes([{ a: 0, b: 3 }, { a: 2, b: 2 }, { a: 4, b: 5 }]).map((x) => x.lane), [0, 1, 0]);
+  const c = columns([{ top: 0, size: 120 }, { top: 0, size: 30 }, { top: 60, size: 30 }, { top: 0, size: 30 }]); assert.deepEqual(c.map((x) => [x.top, x.col, x.wide]), [[0, 0, 1], [0, 1, 1], [0, 2, 1], [60, 1, 2]]);
+  assert.deepEqual(gaps([[600, 660], [650, 700], [720, 800]], 540, 900), [[540, 600], [800, 900]]);
+});
+
+test('calendar files from Google come in, and go out again', async () => {
+  const { readIcs, writeIcs } = await import('../public/js/ics.js');
+  const file = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:1@g', 'DTSTART;TZID=Asia/Kolkata:20270111T090000', 'DTEND;TZID=Asia/Kolkata:20270111T100000', 'RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4', 'EXDATE;TZID=Asia/Kolkata:20270113T090000', 'SUMMARY:Thermo lecture\\, room 4', ' 02', 'DESCRIPTION:Bring notes\\nand pen', 'BEGIN:VALARM', 'DESCRIPTION:no', 'END:VALARM', 'END:VEVENT', 'BEGIN:VEVENT', 'UID:2', 'DTSTART;VALUE=DATE:20270201', 'DTEND;VALUE=DATE:20270204', 'SUMMARY:Fest', 'END:VEVENT', 'BEGIN:VEVENT', 'SUMMARY:broken', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const [a, b, none] = readIcs(file); assert.equal(none, undefined);
+  assert.deepEqual([a.data.title, a.data.date, a.data.start, a.data.dur, a.data.repeat, a.data.except, a.data.notes], ['Thermo lecture, room 402', '2027-01-11', 540, 60, { freq: 'weekly', interval: 1, days: [1, 3], until: '2027-01-20' }, ['2027-01-13'], 'Bring notes\nand pen']);
+  assert.deepEqual([b.data.start, b.data.days], [null, 3]); assert.equal(readIcs(file)[0].id, a.id); assert.match(a.id, /^[\w-]{1,64}$/);
+  const again = readIcs(writeIcs([{ ...a.data, id: 'x' }, { ...b.data, id: 'y' }])); assert.deepEqual(again.map((x) => [x.data.title, x.data.date, x.data.start, x.data.dur, x.data.days, x.data.repeat, x.data.except]), [a, b].map((x) => [x.data.title, x.data.date, x.data.start, x.data.dur, x.data.days, x.data.repeat, x.data.except]));
+});

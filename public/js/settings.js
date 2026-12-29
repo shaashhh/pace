@@ -1,6 +1,7 @@
 import { closeSheet, h, icon, sheet, toast } from './ui.js';
-import { all, api, forget, put, setSettings, settings, sync, unsent } from './store.js';
+import { all, api, forget, put, setSettings, settings, sync, unsent, undoable } from './store.js';
 import { toHHMM, toMin, today } from './time.js';
+import { readIcs, writeIcs } from './ics.js';
 import { setAi } from './talk.js';
 import { openAlarms } from './ring.js';
 import { KINDS } from './tags.js';
@@ -33,8 +34,8 @@ export async function openSettings() {
       h('input', { type: 'time', value: toHHMM(s.eveningAt ?? 1320), 'aria-label': 'Evening question at', onchange: (e) => { const v = toMin(e.target.value); if (v != null) setSettings({ eveningAt: v }); } }))),
     section('Year wall', h('label.check', {}, h('input', { type: 'checkbox', checked: Boolean(s.redDays), onchange: (e) => setSettings({ redDays: e.target.checked, from: s.from ?? today() }) }), 'Turn days I forget to mark red'), h('p.dim', {}, 'From the day you switch it on. Off, they stay dark.')),
     section('Week starts on', h('select', { 'aria-label': 'Week starts on', onchange: (e) => setSettings({ weekStart: +e.target.value }) }, [[1, 'Monday'], [0, 'Sunday']].map(([v, t]) => h('option', { value: String(v), selected: s.weekStart === v }, t)))),
-    section('Backup', h('p.dim', {}, 'A file with everything in it. Loading one adds to what you have.'),
-      h('div.row', {}, h('button', { onclick: save }, 'Save a file'), h('button', { onclick: load }, 'Load a file'))),
+    section('Backup', h('p.dim', {}, 'Save everything to a file. Load a Pace file, or an .ics from Google Calendar or college; it adds to what you have.'),
+      h('div.row', {}, h('button', { onclick: save }, 'Save a file'), h('button', { onclick: load }, 'Load a file'), h('button.link', { onclick: saveIcs }, 'Save as .ics'))),
     section('This device', h('button.link.warn', { onclick: leave }, 'Sign out'))), { label: 'Settings', wide: true });
   drawPush(push);
   try { drawAi(ai, await api('ai')); } catch (e) { ai.replaceChildren(h('p.error', {}, e.message)); }
@@ -90,10 +91,15 @@ function save() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 function load() {
-  const pick = h('input', { type: 'file', accept: '.json,application/json' });
+  const pick = h('input', { type: 'file', accept: '.json,application/json,.ics,text/calendar' });
   pick.addEventListener('change', async () => {
+    const raw = await pick.files[0].text();
+    if (/^\s*BEGIN:VCALENDAR/.test(raw)) {
+      const list = readIcs(raw).slice(0, 3000); if (!list.length) return toast('No events in that file.');
+      const undo = undoable(() => list.forEach((x) => put('event', x.data, x.id))); closeSheet(); return toast(`${list.length} event${list.length === 1 ? '' : 's'} added.`, undo);
+    }
     try {
-      const f = JSON.parse(await pick.files[0].text());
+      const f = JSON.parse(raw);
       if (f.pace !== 1 || !Array.isArray(f.items)) throw 0;
       const good = f.items.filter((x) => KINDS.includes(x.kind) && /^[\w-]{1,64}$/.test(x.id) && x.data && typeof x.data === 'object');
       good.forEach((x) => (x.kind === 'settings' ? setSettings(x.data) : put(x.kind, x.data, x.id)));
@@ -102,6 +108,9 @@ function load() {
     } catch { toast("That isn't a Pace file."); }
   });
   pick.click();
+}
+function saveIcs() {
+  const a = h('a', { href: URL.createObjectURL(new Blob([writeIcs(all('event'))], { type: 'text/calendar' })), download: `pace-${today()}.ics` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 async function leave() {
   await sync();
