@@ -2,7 +2,7 @@
 // phone, how wide it starts (out of 60), and how to draw itself.
 import { $, embers, fill, h, icon, narrow, reduced, toast } from './ui.js';
 import { all, get, patch, put, settings, undoable } from './store.js';
-import { ahead, climbed, count, dayOf, events, firstStep, goals, habits, isDone, isNow, isOn, learnedNext, leftOver, logOf, nextStep, PEAKS, progress, recall, running, sleeping, slipped, streak, three, until } from './plan.js';
+import { ahead, climbed, count, dayOf, events, firstStep, goals, habits, isDone, isNow, isOn, learnedNext, leftOver, logOf, nextStep, PEAKS, progress, recall, running, sleeping, slipped, soon, streak, three, until } from './plan.js';
 import { addDays, clock, dayLabel, DAY_NAMES, diffDays, dow, expand, today, length, nowMin, parts, span, weekStartOf } from './time.js';
 import { face, guessTag, MOODS } from './tags.js';
 import { colorOf } from './colors.js';
@@ -68,6 +68,13 @@ export const BLOCKS = {
   countdown: { name: 'Countdown', say: 'Days to the next exam or deadline.', face: '⏳', part: 'now', w: 20, cls: 'warmbox', draw(el) {
     const t = today(), l = [...events().filter((e) => !e.repeat && (e.tag === 'exam' || (e.start == null && e.self)) && (e.date > t || (e.date === t && (e.start ?? 1440) > nowMin()))).map((e) => ({ d: e.date, title: e.title, c: color(e), go: () => go(e.date, 'day') })), ...goals().filter((g) => !g.done && g.by >= t).map((g) => ({ d: g.by, title: g.title, c: color(g), go: () => openWindow('goals') }))].sort((a, b) => (a.d < b.d ? -1 : 1)), f = l[0], n = f && diffDays(t, f.d);
     fill(el, head('Countdown'), f ? [h('button.count', { onclick: f.go }, h('b.num3', {}, n === 0 ? 'Now' : String(n)), h('span', {}, n === 0 ? f.title : `day${n === 1 ? '' : 's'} to ${f.title}`)), l.length > 1 && h('ul.rest', {}, l.slice(1, 4).map((x) => h('li', {}, h('button', { onclick: x.go, style: { '--c': x.c } }, h('i.dot'), h('span', {}, x.title), h('small', {}, `${diffDays(t, x.d)} days`)))))] : h('p.dim', {}, 'Nothing looming. Add an exam to the calendar and it counts down here.'));
+  } },
+  due: { name: 'Deadlines', say: 'Exams, submissions and goals, closest first.', face: '🎯', part: 'now', w: 20, cls: 'duebox', draw(el) {
+    const l = soon(), f = l[0], open = (x) => (x.goal ? openWindow('goals') : go(x.date, 'day')), when = (x) => `${dayLabel(x.date).replace(/^./, (c) => c.toUpperCase())}${x.start != null ? `, ${clock(x.start)}` : ''}`;
+    el.style.setProperty('--c', f ? colorOf(f.event ?? f.goal) : 'var(--lamp)');
+    fill(el, head('Deadlines', l.length > 5 ? h('button.link', { onclick: () => go(today(), 'list') }, `${l.length - 5} more`) : null), f ? h('ul.dues', {}, l.slice(0, 5).map((x) => h('li', {}, h('button', { class: x.n <= 2 ? 'close' : '', style: { '--c': colorOf(x.event ?? x.goal), '--near': `${Math.round(Math.max(0.04, 1 - x.n / 30) * 100)}%` }, onclick: () => open(x) },
+      h('span.dnum', {}, h('b.num3', {}, x.n === 0 ? '0' : String(x.n)), h('small', {}, x.n === 1 ? 'day' : 'days')), h('span.dwhat', {}, h('b', {}, x.title), h('small', {}, when(x)), h('i.fuse', {}, h('i')))))))
+      : [h('p.idea', {}, 'Nothing closing in.'), h('p.dim', {}, 'Exams, goals with a date, and blocks named "due", "assignment" or "submission" gather here.')]);
   } },
   left: { name: 'What is left of today', say: 'The day as a bar, so time stops being invisible.', face: '🌅', part: 'now', w: 30, draw(el) {
     const s = settings(), a = Math.min(s.dayStart, get('wake')?.time ?? 1440), b = s.dayEnd > s.dayStart ? s.dayEnd : 1440, m = Math.max(a, Math.min(b, nowMin())), list = expand(events(), today(), today()).filter((o) => o.start != null && o.start + o.dur > a && o.start < b), at = (x) => `${((Math.max(a, Math.min(b, x)) - a) / (b - a)) * 100}%`, taken = list.reduce((n, o) => n + Math.max(0, Math.min(b, o.start + o.dur) - Math.max(m, o.start)), 0);

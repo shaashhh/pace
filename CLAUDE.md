@@ -18,7 +18,7 @@ plain words, and keep it that way.
   their shades are in `tags.js`. A subject (`subject` rows) is a word and a colour; a block belongs to it when
   the word is in its name, or by hand (`subject`: an id, or '' for none). Exams keep theirs.
 - Quotes: `quotes.js`. Only add a real person's line when its source can be found; Pace's own have no name.
-  Deadlines under it come from `soon()` in `plan.js`.
+  The Deadlines widget reads `soon()` in `plan.js`.
 - Alarms: `public/js/alarms.js` decides what is due for both sides; the server rings the phone
   through ntfy (`src/push.js`), the open app rings by itself (`ring.js`, also the Alarms window). Loud ones repeat until
   `answered` is written in that day's `log`. `only` on an alarm changes single days. The ntfy
