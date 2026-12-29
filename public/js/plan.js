@@ -204,6 +204,20 @@ export const recall = () => all('learn').filter((x) => x.next && x.next <= today
 export const learnedNext = (level) => addDays(today(), GAPS[Math.min(level, GAPS.length - 1)]);
 export const addLearned = (text, title = '') => put('learn', { text, title, date: today(), level: 0, next: learnedNext(0), at: Date.now() });
 
+/* ---------- what is close enough to matter ---------- */
+const DUE = /\b(?:deadline|due|submit|submission|assignment|report|viva|quiz|test|exam|interview|presentation|last (?:date|day)|fees?|registration)\b/i;
+/** Exams and goals from two weeks out, other deadlines from one. Nearest first. */
+export function soon() {
+  const t = today(), m = nowMin(), out = [];
+  for (const o of expand(events(), t, addDays(t, 14))) {
+    const e = o.ev, n = diffDays(t, o.date), exam = e.tag === 'exam';
+    if ((e.repeat && !exam) || (o.date !== e.date && !e.repeat) || (!exam && !DUE.test(e.title)) || (!exam && n > 7) || (n === 0 && o.start != null && o.start + o.dur <= m)) continue;
+    if (sessionFor(o)?.outcome !== 'done') out.push({ title: e.title, date: o.date, n, start: o.start, event: e });
+  }
+  for (const g of goals()) if (!g.done && g.by && g.by >= t && diffDays(t, g.by) <= 14) out.push({ title: g.title, date: g.by, n: diffDays(t, g.by), start: null, goal: g });
+  return out.sort((a, b) => a.n - b.n || (a.start ?? -1) - (b.start ?? -1));
+}
+
 /* ---------- something to say ---------- */
 export function voice() {
   const t = today(), m = nowMin(), list = habits().filter((h) => isOn(h, today()));
@@ -240,6 +254,7 @@ export function context() {
     moods: Array.from({ length: 21 }, (_, i) => dayOf(addDays(t, -i))).filter((d) => d?.mood).map((d) => `${d.date} ${MOODS[d.mood].name}${d.note ? ` (${d.note})` : ''}`).join('; '),
     priorities: nodes.map((n) => `${n.id} | ${n.title}${n.done ? ' (done)' : ''} | ${n.weight} | ${links.filter((l) => l.a === n.id || l.b === n.id).map((l) => (l.a === n.id ? l.b : l.a)).join(' ')}`).join('\n'),
     notes: all('note').map((n) => `${n.id} | ${n.title} | ${[n.body, ...(n.items ?? []).map((i) => `${i.done ? '[x]' : '[ ]'} ${i.t}`)].join(' ').slice(0, 160).replace(/\n/g, ' ')}`).join('\n'),
+    subjects: all('subject').map((s) => `${s.name} (${s.tag})`).join(', '),
     today: t, time: `${String(Math.floor(nowMin() / 60)).padStart(2, '0')}:${String(nowMin() % 60).padStart(2, '0')}`,
     hours: `${clock(s.dayStart)} to ${clock(s.dayEnd)}`,
     truth: Object.entries(truth()).map(([k, f]) => `${TAGS[k]?.name ?? k} takes ${f.toFixed(1)}x their guess`).join('; '),

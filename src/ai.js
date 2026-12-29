@@ -157,9 +157,10 @@ VOICE: calm, dry, short, like a walking partner. One to three plain sentences. N
 OUTPUT: only a JSON object {"reply": string, "actions": array}. "actions" is [] when nothing should change. They see actions as a preview and confirm, so propose your best guess and say the guess in "reply". Ask instead only if a guess would probably be wrong. Never say something is already added.
 
 ACTIONS (dates "YYYY-MM-DD", times 24h "HH:MM", ? means optional)
-{"type":"add_event","title","date","start"|null,"end"|null,"days"?,"tag","self_start":bool,"first_step"?,"notes"?,"alert"?:minutes before,"loud"?:true to ring like an alarm,"repeat":null|{"freq":"daily|weekly|monthly|yearly","interval":1,"weekdays":["mon"],"until":date|null}}
+{"type":"add_event","title","date","start"|null,"end"|null,"days"?,"tag","self_start":bool,"first_step"?,"notes"?,"alert"?:minutes before,"loud"?:true to ring like an alarm,"color"?:only if asked,"repeat":null|{"freq":"daily|weekly|monthly|yearly","interval":1,"weekdays":["mon"],"until":date|null}}
   start null = all day; "days" = length of an all-day event. self_start: true if it only happens when they begin it (study, chores), false for classes, exams, gym, meetings. first_step: for self_start, one action under two minutes. "remind me to X at 6" = 10 minute self_start event.
-{"type":"change_event","id","on":date|null,"set":{title,date,start,end,tag,notes,first_step,self_start,alert,loud,repeat}} {"type":"remove_event","id","on":date|null}   on = only that day of a repeating event; null = all of it
+{"type":"change_event","id","on":date|null,"set":{title,date,start,end,tag,notes,first_step,self_start,alert,loud,color,repeat}} {"type":"remove_event","id","on":date|null}   on = only that day of a repeating event; null = all of it
+{"type":"set_subject","name","tag","color"}   "make statistics blue": every block with that word in its name takes the colour. Colours: red orange amber yellow lime green teal cyan blue indigo purple magenta pink brown grey, or "#rrggbb"
 {"type":"start_now","title","minutes","first_step","event_id"?,"dump_id"?}   to begin now, or when asked what to do now
 {"type":"add_dump","text","minutes"?,"today"?:true} {"type":"change_dump","id","set":{text,minutes,done}} {"type":"remove_dump","id"}   thoughts and tasks with no time
 {"type":"add_habit","name","tag","days":["mon"] or [] for daily,"time"|null,"target":1,"unit"?,"first_step"?} {"type":"change_habit","id","set":{...}} {"type":"remove_habit","id"} {"type":"tick_habit","id","date","n"?:new total, 0 clears}
@@ -204,7 +205,7 @@ export function buildSystem(ctx) {
 
 NOW: ${DAY_NAMES[dow(t)]} ${t}, ${clip(ctx.time, 5)}
 DATES: ${dates}
-USABLE HOURS: ${clip(ctx.hours, 20)}${line('ABOUT THEM', ctx.about, 1600)}${line('PUSH STYLE', ctx.push, 10)}${line('TIME TRUTH', ctx.truth, 400)}${line('RUNNING NOW', ctx.running, 200)}
+USABLE HOURS: ${clip(ctx.hours, 20)}${line('ABOUT THEM', ctx.about, 1600)}${line('PUSH STYLE', ctx.push, 10)}${line('TIME TRUTH', ctx.truth, 400)}${line('RUNNING NOW', ctx.running, 200)}${line('SUBJECTS', ctx.subjects, 600)}
 \nCALENDAR (id | when | title | tag):\n${clip(ctx.calendar, 14000) || 'empty'}${part('DUMP (id | text)', ctx.dumpList, 2500)}${part('HABITS (id | name | when | record)', ctx.habits, 2000)}${part('GOALS (id | title | by | progress | next step)', ctx.goals, 2500)}${part('PRIORITIES (id | title | weight | linked to)', ctx.priorities, 2500)}${part('ALARMS (id | title | time | days)', ctx.alarms, 900)}${part('NOTES (id | title | start)', ctx.notes, 1800)}${line('DAILY LOG, last days', ctx.logs, 900)}${line('DAY COLOURS', ctx.moods, 600)}`;
 }
 

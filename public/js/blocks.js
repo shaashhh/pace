@@ -4,7 +4,8 @@ import { $, embers, fill, h, icon, narrow, reduced, toast } from './ui.js';
 import { all, get, patch, put, settings, undoable } from './store.js';
 import { ahead, climbed, count, dayOf, events, firstStep, goals, habits, isDone, isNow, isOn, learnedNext, leftOver, logOf, nextStep, PEAKS, progress, recall, running, sleeping, slipped, streak, three, until } from './plan.js';
 import { addDays, clock, dayLabel, DAY_NAMES, diffDays, dow, expand, today, length, nowMin, parts, span, weekStartOf } from './time.js';
-import { face, guessTag, MOODS, TAGS } from './tags.js';
+import { face, guessTag, MOODS } from './tags.js';
+import { colorOf } from './colors.js';
 import { again, card, CARDS, spark } from './widgets.js';
 import { editHabit, tick } from './habits.js';
 import { ring, startStep, tickStep } from './goals.js';
@@ -19,7 +20,7 @@ import { openDay } from './year.js';
 import { mini } from './mini.js';
 import { go } from './calendar.js';
 
-const color = (x) => (TAGS[x.tag] ?? TAGS.other).color, typing = (el) => el.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+const color = (x) => colorOf(x), typing = (el) => el.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
 const head = (t, small) => h('header', {}, h('h3', {}, t), small && (typeof small === 'string' ? h('small', {}, small) : small));
 const again_ = () => nav.at === 'today' && openWindow('today');
 const JOYS = ['Play one song. Only the song, phone face down.', 'Step outside and look at something far away.', 'Send someone the thing that made you laugh.', 'Make something with your hands, badly, for ten minutes.', 'Eat one thing slowly.', 'Ten push-ups, for no reason.', 'Sit with someone without a screen.', 'Watch the sky until it changes.'];

@@ -256,3 +256,23 @@ test('the backup reader says so when it is not sure', async () => {
   const p = checkActions(readText('piano on fridays at 5 until march 20', '2026-12-29', 700), ctx).actions[0].event; assert.deepEqual([p.title, p.start, p.repeat.days, p.repeat.until], ['Piano', 1020, [5], '2027-03-20']);
   const c = checkActions(readText('chess every other week on friday 6pm', '2026-12-29', 700), ctx).actions[0].event; assert.deepEqual([c.title, c.repeat.interval, c.repeat.days], ['Chess', 2, [5]]);
 });
+
+test('quotes: two hard, one hopeful, gentle at night, no quick repeats', async () => {
+  const { nextQuote, QUOTES } = await import('../public/js/quotes.js');
+  assert.equal(new Set(QUOTES.map((q) => q.text)).size, QUOTES.length); assert.ok(QUOTES.every((q) => q.text.length <= 125));
+  assert.deepEqual([0, 1, 2, 3].map((turn) => nextQuote({ turn }).mood), ['h', 'h', 'c', 'h']);
+  const past = []; for (let turn = 0; turn < 60; turn++) { const q = nextQuote({ turn: 0, past }); assert.ok(!past.slice(-10).includes(q.text)); past.push(q.text); }
+  for (let i = 0; i < 30; i++) assert.notEqual(nextQuote({ min: 1400, turn: i }).mood, 'h');
+  assert.equal(nextQuote({ off: QUOTES.map((q) => q.text), own: [{ text: 'Mine' }], min: 1400 }).text, 'Mine'); assert.equal(nextQuote({ off: QUOTES.map((q) => q.text) }), null);
+});
+
+test('subjects and colours', async () => {
+  const { subjectIn, subjectName, readable, asColor, toLch, SHADES } = await import('../public/js/tags.js');
+  const l = [{ name: 'Thermo', tag: 'study' }, { name: 'Thermo lab', tag: 'class' }, { name: 'CAD', tag: 'project' }, { name: 'Leg day', tag: 'body' }], of = (t, k) => subjectIn(l, t, k)?.name;
+  assert.deepEqual([of('Thermodynamics', 'study'), of('Thermo lab 3', 'class'), of('Thermo exam', 'exam'), of('Cadbury run', 'project'), of('finish cad', 'study'), of('LEG DAY', 'body'), of('Leg day', 'life'), of('a+b (c)', 'study')], ['Thermo', 'Thermo lab', undefined, undefined, 'CAD', 'Leg day', undefined, undefined]);
+  assert.deepEqual(['Study thermo unit 3', 'Thermo lab', 'revise the statistics notes', 'Gym'].map(subjectName), ['Thermo', 'Thermo', 'Statistics', 'Gym']);
+  assert.ok(toLch(readable('#000022'))[0] >= 0.54); assert.equal(readable('red'), null); assert.equal(asColor('Blue'), '#5b9df0');
+  for (const s of Object.values(SHADES)) { assert.equal(new Set(s).size, 6); s.forEach((c) => assert.equal(readable(c), c)); }
+  const r = checkActions([{ type: 'set_subject', name: 'Statistics', color: 'blue' }, { type: 'set_subject', name: 'X', color: 'nice' }, { type: 'add_event', title: 'Swim', date: t, color: 'teal' }], ctx);
+  assert.deepEqual([r.actions[0].tag, r.actions[1].event.color, r.problems.length], ['study', '#4dbba7', 1]);
+});

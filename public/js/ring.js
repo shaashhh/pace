@@ -5,7 +5,7 @@ import { events, getUp, goals, goToBed, logOf, nightOf, nights, setLog, sleeping
 import { addDays, addMonths, clock, dayLabel, DAY_NAMES, daysInMonth, diffDays, length, makeDate, MONTHS, nowMin, parts, toHHMM, today, toMin, weekStartOf } from './time.js';
 import { alarmOn, changed, nextRing, onlyOn, ringing, timeOn } from './alarms.js';
 import { openWindow, register } from './nav.js';
-import { TAGS } from './tags.js';
+import { colorOf } from './colors.js';
 import { spark } from './widgets.js';
 import { hideTip } from './charts.js';
 
@@ -113,9 +113,9 @@ function weekly() {
 function due(from, to) {
   const ev = events().filter((e) => !e.repeat && e.date >= from && e.date <= to && (e.tag === 'exam' || e.start == null || e.loud)).map((e) => {
     const lead = e.alert ?? (e.self ? 0 : e.tag === 'exam' ? 120 : 15), t = e.start == null ? null : e.start - Math.max(0, lead);
-    return { id: e.id, date: e.date, title: e.title, color: (TAGS[e.tag] ?? TAGS.other).color, at: e.start, on: Boolean(e.loud), quiet: lead < 0 ? 'Silent' : undefined, say: e.start == null ? '8pm the evening before' : t < 0 ? `${clock(t)} the day before` : `${clock(t)}${lead ? `, ${length(lead)} before` : ''}`, set: (on) => patch(e.id, { loud: on, ...(on && e.alert === -1 ? { alert: null } : {}) }) };
+    return { id: e.id, date: e.date, title: e.title, color: colorOf(e), at: e.start, on: Boolean(e.loud), quiet: lead < 0 ? 'Silent' : undefined, say: e.start == null ? '8pm the evening before' : t < 0 ? `${clock(t)} the day before` : `${clock(t)}${lead ? `, ${length(lead)} before` : ''}`, set: (on) => patch(e.id, { loud: on, ...(on && e.alert === -1 ? { alert: null } : {}) }) };
   });
-  const gl = goals().filter((g) => !g.done && g.by && g.by >= from && g.by <= to).map((g) => { const a = get(`goal-${g.id}`); return { id: g.id, date: g.by, title: g.title, color: (TAGS[g.tag] ?? TAGS.other).color, at: null, on: Boolean(a && a.on !== false), say: '9am that day', quiet: 'No alarm', set: (on) => (on ? put('alarm', { title: g.title, time: 540, days: [], date: g.by, loud: true, on: true, at: Date.now() }, `goal-${g.id}`) : remove(`goal-${g.id}`)) }; });
+  const gl = goals().filter((g) => !g.done && g.by && g.by >= from && g.by <= to).map((g) => { const a = get(`goal-${g.id}`); return { id: g.id, date: g.by, title: g.title, color: colorOf(g), at: null, on: Boolean(a && a.on !== false), say: '9am that day', quiet: 'No alarm', set: (on) => (on ? put('alarm', { title: g.title, time: 540, days: [], date: g.by, loud: true, on: true, at: Date.now() }, `goal-${g.id}`) : remove(`goal-${g.id}`)) }; });
   return [...ev, ...gl].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.at ?? 0) - (b.at ?? 0)));
 }
 const dueRow = (x) => h('div.alarm.dueitem', { style: { '--c': x.color } }, h('div.when', {}, h('b', {}, String(parts(x.date).d)), h('small', {}, MONTHS[parts(x.date).m - 1].slice(0, 3))), h('div.about', {}, h('span', {}, x.title), h('small', {}, x.on ? `Rings ${x.say}` : x.quiet ?? `Quiet nudge ${x.say}`)), toggle(x.on, `${x.title} rings loudly`, x.set));

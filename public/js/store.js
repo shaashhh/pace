@@ -3,6 +3,9 @@
 const PRE = 'pace:';
 const items = new Map();
 const watchers = new Set();
+let edits = 0;
+/** Goes up with every change, for things worth remembering between changes. */
+export const version = () => edits;
 let timer, busy = false, again = false;
 export const net = { state: 'ok' }; // ok | offline | signed-out
 
@@ -22,7 +25,7 @@ function changed() {
 }
 
 function save(r) {
-  items.set(r.id, r);
+  items.set(r.id, r); edits++;
   try { localStorage.setItem(PRE + 'i:' + r.id, JSON.stringify(r)); } catch { net.full = true; }
 }
 
@@ -117,7 +120,7 @@ function catchUp() {
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
     if (!k.startsWith(PRE + 'i:')) continue;
-    try { const r = JSON.parse(localStorage.getItem(k)); if ((items.get(r.id)?.mod ?? 0) < r.mod) { items.set(r.id, r); moved = true; } } catch { /* skip a damaged row */ }
+    try { const r = JSON.parse(localStorage.getItem(k)); if ((items.get(r.id)?.mod ?? 0) < r.mod) { items.set(r.id, r); edits++; moved = true; } } catch { /* skip a damaged row */ }
   }
   if (moved) changed();
 }
@@ -126,7 +129,7 @@ export function wakeSync() { if (document.hidden) return; catchUp(); return sync
 
 export function forget() {
   Object.keys(localStorage).filter((k) => k.startsWith(PRE)).forEach((k) => localStorage.removeItem(k));
-  items.clear();
+  items.clear(); edits++;
 }
 
 export function startSync() {
@@ -135,7 +138,7 @@ export function startSync() {
   addEventListener('storage', (e) => { // another tab of Pace on this device
     if (!e.key?.startsWith(PRE + 'i:') || !e.newValue) return;
     const r = JSON.parse(e.newValue);
-    if ((items.get(r.id)?.mod ?? 0) <= r.mod) { items.set(r.id, r); changed(); }
+    if ((items.get(r.id)?.mod ?? 0) <= r.mod) { items.set(r.id, r); edits++; changed(); }
   });
   return sync();
 }

@@ -3,7 +3,8 @@ import { $, fill, h, icon, toast } from './ui.js';
 import { all, api, get, patch, put, remove, sync, undoable } from './store.js';
 import { addLearned, context, count, firstStep, getUp, goToBed, honest, logOf, setDay, setLog, setMark, slots } from './plan.js';
 import { clock, dayLabel, DAY_NAMES, today, length, nowMin, span } from './time.js';
-import { MOODS, TAGS } from './tags.js';
+import { MOODS } from './tags.js';
+import { colorOf, paintEvery, subjects } from './colors.js';
 import { nav, openWindow, register } from './nav.js';
 import { plain, readText, sure } from './parse.js';
 import { checkActions } from './actions.js';
@@ -47,6 +48,7 @@ function apply(actions) {
     if (a.off) continue;
     switch (a.type) {
       case 'add_event': put('event', a.event); break;
+      case 'set_subject': paintEvery(a.name, subjects().find((s) => s.name.toLowerCase() === a.name.toLowerCase())?.tag ?? a.tag, a.color); break;
       case 'change_event': {
         const ev = get(a.id);
         if (ev) a.on ? place({ id: a.id, date: a.on, ev }, a.set) : patch(a.id, a.set);
@@ -154,7 +156,8 @@ const nodeName = (x, m) => get(x)?.title ?? m.actions.find((a) => a.ref === x)?.
 function describe(a, m) {
   const when = (e) => `${dayLabel(e.date)}${e.start == null ? '' : `, ${span(e.start, e.dur)}`}`;
   switch (a.type) {
-    case 'add_event': return { tag: a.event.tag, title: a.event.title, sub: `${when(a.event)}${a.event.repeat ? `. ${repeatText(a.event.repeat)}` : ''}` };
+    case 'set_subject': return { tag: a.tag, color: a.color, title: a.name, sub: `This colour for every ${a.name} block` };
+    case 'add_event': return { tag: a.event.tag, color: a.event.color, title: a.event.title, sub: `${when(a.event)}${a.event.repeat ? `. ${repeatText(a.event.repeat)}` : ''}` };
     case 'change_event': {
       const ev = get(a.id); if (!ev) return { title: 'Already gone', sub: '' };
       const next = { ...ev, ...(a.on ? { date: a.on } : {}), ...a.set };
@@ -196,7 +199,7 @@ function proposal(m) {
   const live = m.status === 'pending', kept = m.actions.filter((a) => !a.off), only = kept.filter((a) => a.type !== 'start_now');
   return h('div.offer', { class: m.status }, m.actions.map((a, i) => {
     const d = describe(a, m);
-    return h('div.item', { class: `${a.off ? 'off' : ''} ${d.gone ? 'gone' : ''}`, style: { '--c': (TAGS[d.tag] ?? TAGS.other).color } }, h('i.dot'),
+    return h('div.item', { class: `${a.off ? 'off' : ''} ${d.gone ? 'gone' : ''}`, style: { '--c': colorOf(d) } }, h('i.dot'),
       h('div', {}, h('b', {}, d.title), h('small', {}, d.sub)),
       live && a.type === 'start_now' && h('button.primary.small', { onclick: () => { patch(m.id, { status: 'done' }); startFrom(a); } }, icon('play'), 'Start'),
       live && a.type !== 'start_now' && m.actions.length > 1 && h('button.round.small', { 'aria-label': a.off ? `Put back ${d.title}` : `Leave out ${d.title}`,
@@ -213,7 +216,7 @@ function startFrom(a) {
 
 export function dumpItem(x) {
   const mins = x.minutes ?? 30;
-  return h('div.item', { style: { '--c': (TAGS[x.tag] ?? TAGS.other).color } },
+  return h('div.item', { style: { '--c': colorOf(x) } },
     h('button.tick', { 'aria-label': `Tick off ${x.text}`, onclick: () => toast('One less.', undoable(() => patch(x.id, { done: true }))) }, icon('check')),
     h('div', {}, h('b', {}, x.text), h('div.mini', {},
       h('button.link', { onclick: () => startFocus({ title: x.text, tag: x.tag, step: firstStep(x), guess: mins, dumpId: x.id, date: today() }) }, 'Start'),

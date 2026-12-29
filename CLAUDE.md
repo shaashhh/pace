@@ -14,6 +14,11 @@ plain words, and keep it that way.
   `series.js` is the pure maths for repeats, lanes and gaps; `ics.js` reads and writes .ics.
 - Today: every block is one entry in `BLOCKS` in `blocks.js` (add one there and it is on the shelf).
   The owner's layout is `home` in settings.
+- Colour: always ask `colorOf(x)` in `colors.js`: its own colour, else its subject's, else its kind's. Kinds and
+  their shades are in `tags.js`. A subject (`subject` rows) is a word and a colour; a block belongs to it when
+  the word is in its name, or by hand (`subject`: an id, or '' for none). Exams keep theirs.
+- Quotes: `quotes.js`. Only add a real person's line when its source can be found; Pace's own have no name.
+  Deadlines under it come from `soon()` in `plan.js`.
 - Alarms: `public/js/alarms.js` decides what is due for both sides; the server rings the phone
   through ntfy (`src/push.js`), the open app rings by itself (`ring.js`, also the Alarms window). Loud ones repeat until
   `answered` is written in that day's `log`. `only` on an alarm changes single days. The ntfy
@@ -42,6 +47,7 @@ lamp standing at the current time, a lantern per event. Headings are Fraunces, n
 picked to stay apart for colour-blind eyes; unmarked days stay dark unless switched on.
 
 Checks: `npm test`. With `npm run dev` running on an empty database: `npm run test:e2e`.
-`test/push.mjs` covers notifications, `calendar.mjs` dragging and zoom, `home.mjs` editing Today, `ai.mjs` several AIs, `fresh.mjs` stale data and
+`test/push.mjs` covers notifications, `calendar.mjs` dragging and zoom, `home.mjs` editing Today, `ai.mjs` several AIs, `fresh.mjs` stale data,
+`look.mjs` quotes and colours, and
 `windows.mjs` the other windows; each needs its
 own empty server (`PORT`, and `STATE` for its `--persist-to` folder).

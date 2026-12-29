@@ -3,7 +3,7 @@ import { $, closeSheet, embers, h, icon, toast } from './ui.js';
 import { get, patch, put, undoable } from './store.js';
 import { running } from './plan.js';
 import { length, today } from './time.js';
-import { TAGS } from './tags.js';
+import { colorOf } from './colors.js';
 import { trek } from './peak.js';
 import { addLearned } from './plan.js';
 
@@ -60,7 +60,7 @@ export function drawFocus() {
   if (el?.dataset.phase !== phase) {
     el?.remove();
     if (!lock) navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
-    el = h('section.focus', { 'data-phase': phase, 'aria-label': 'Focus', style: { '--c': (TAGS[s.tag] ?? TAGS.other).color } },
+    el = h('section.focus', { 'data-phase': phase, 'aria-label': 'Focus', style: { '--c': colorOf(s) } },
       h('div.glow'), trek(s.id, new Date().getHours() * 60),
       h('button.link.away', { onclick: () => { open = false; drawFocus(); } }, 'Back to calendar'),
       h('div.middle', {},

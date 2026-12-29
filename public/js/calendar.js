@@ -4,6 +4,7 @@ import { events, isNow, isPast, sessionFor } from './plan.js';
 import { patch, put, settings } from './store.js';
 import { addDays, addMonths, clock, dayLabel, DAY_NAMES, diffDays, dow, expand, length, makeDate, MONTHS, nowMin, parts, span, today, weekStartOf } from './time.js';
 import { TAGS } from './tags.js';
+import { colorOf, editSubjects, subjectList, subjectOf } from './colors.js';
 import { openEvent } from './event.js';
 import { ghosts } from './talk.js';
 import { nav, openWindow } from './nav.js';
@@ -50,8 +51,8 @@ export function title() {
   return a.m === b.m ? [MONTHS[a.m - 1], a.y] : [`${MONTHS[a.m - 1].slice(0, 3)} – ${MONTHS[b.m - 1].slice(0, 3)}`, b.y];
 }
 
-export const color = (ev) => ({ '--c': (TAGS[ev.tag] ?? TAGS.other).color });
-const shown = (ev) => !view.hide.has(TAGS[ev.tag] ? ev.tag : 'other');
+export const color = (ev) => ({ '--c': colorOf(ev) });
+const shown = (ev) => !view.hide.has(TAGS[ev.tag] ? ev.tag : 'other') && !(view.hide.size && view.hide.has(`s:${subjectOf(ev)?.id}`));
 export function state(o) {
   if (o.ghost) return 'ghost';
   const s = sessionFor(o), done = s?.outcome === 'done';
@@ -119,7 +120,7 @@ function year(root) {
 }
 let longer = 1;
 function agenda(root, list) {
-  const t = today(), q = view.find.toLowerCase(), hits = q ? expand(events().filter((e) => `${e.title} ${e.notes ?? ''} ${TAGS[e.tag]?.name ?? ''}`.toLowerCase().includes(q)), addDays(t, -365), addDays(t, 365)) : expand(events().filter(shown), view.date, addDays(view.date, 60 * longer - 1)).concat((list ?? []).filter((o) => o.ghost));
+  const t = today(), q = view.find.toLowerCase(), hits = q ? expand(events().filter((e) => `${e.title} ${e.notes ?? ''} ${TAGS[e.tag]?.name ?? ''} ${subjectOf(e)?.name ?? ''}`.toLowerCase().includes(q)), addDays(t, -365), addDays(t, 365)) : expand(events().filter(shown), view.date, addDays(view.date, 60 * longer - 1)).concat((list ?? []).filter((o) => o.ghost));
   const seen = new Set(), rows = hits.filter((o) => { const k = o.start == null && !o.ev.repeat && o.ev.days > 1 ? o.id : o.key; if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start ?? -1) - (b.start ?? -1)));
   const byDay = Map.groupBy ? Map.groupBy(rows, (o) => o.date) : rows.reduce((m, o) => m.set(o.date, [...(m.get(o.date) ?? []), o]), new Map());
   root.className = 'listview'; scrolledFor = null;
@@ -242,14 +243,15 @@ function swipe(el) {
 let peek = null;
 export const sideOpen = () => read('pace-sidebar', innerWidth > 1240) && !narrow();
 export function toggleSide() { localStorage.setItem('pace-sidebar', JSON.stringify(!sideOpen())); drawCalendar(true); }
-export const kinds = () => h('div.kinds', {}, Object.entries(TAGS).map(([k, x]) => h('button', { 'aria-pressed': String(!view.hide.has(k)), style: { '--c': x.color }, onclick: (e) => { const s = new Set(view.hide); if (e.altKey || e.shiftKey) { const only = s.size === Object.keys(TAGS).length - 1 && !s.has(k); s.clear(); if (!only) Object.keys(TAGS).forEach((q) => q !== k && s.add(q)); } else s.has(k) ? s.delete(k) : s.add(k); look('hide', s); } }, h('i'), x.name)));
+export const kinds = () => h('div.kinds', {}, Object.entries(TAGS).map(([k, x]) => h('button', { 'aria-pressed': String(!view.hide.has(k)), style: { '--c': x.color }, onclick: (e) => { const s = new Set(view.hide); if (e.altKey || e.shiftKey) { const only = Object.keys(TAGS).every((q) => s.has(q) !== (q === k)); s.clear(); if (!only) Object.keys(TAGS).forEach((q) => q !== k && s.add(q)); } else s.has(k) ? s.delete(k) : s.add(k); look('hide', s); } }, h('i'), x.name)));
+const hideOr = (k) => { const s = new Set(view.hide); s.has(k) ? s.delete(k) : s.add(k); look('hide', s); };
 let tray = null;
 export const setTray = (f) => { tray = f; };
 function drawSide() {
   const el = $('.calside'); if (!el) return;
   el.hidden = !sideOpen(); if (el.hidden) return;
   const days = range(), m = peek && peek.for === view.date ? peek.month : view.date, box = $('.findbox input', el), typing = box && document.activeElement === box;
-  const parts_ = [mini(m, { from: days[0], to: days.at(-1), pick: (d) => go(d, view.mode === 'year' ? 'day' : null), turn: (d) => { peek = { for: view.date, month: d }; drawSide(); }, name: (d) => go(d, 'month') }), h('h3', {}, 'Kinds'), kinds(), tray?.()];
+  const parts_ = [mini(m, { from: days[0], to: days.at(-1), pick: (d) => go(d, view.mode === 'year' ? 'day' : null), turn: (d) => { peek = { for: view.date, month: d }; drawSide(); }, name: (d) => go(d, 'month') }), h('h3', {}, 'Kinds', h('button.link', { onclick: editSubjects }, 'Subjects')), kinds(), subjectList(view.hide, hideOr), tray?.()];
   if (typing) { [...el.children].slice(1).forEach((x) => x.remove()); el.append(...parts_.filter(Boolean)); return; }
   fill(el, h('label.findbox', {}, icon('search'), h('input', { type: 'search', value: view.find, placeholder: 'Find in calendar', 'aria-label': 'Find in calendar', oninput: (e) => find(e.target.value) })), parts_);
 }
@@ -260,5 +262,5 @@ export function viewMenu(at) {
   menu(at, [...MODES.map(([k, t, key]) => ({ label: t, hint: narrow() ? '' : key, on: view.mode === k, fn: () => { view.find = ''; go(view.date, k); } })), 'line',
     grid_ && { label: 'Zoom in', hint: '+', icon: 'plus', fn: () => zoom(1.4) }, grid_ && { label: 'Zoom out', hint: '-', icon: 'minus', fn: () => zoom(0.7) }, grid_ && { label: 'Fit my day', hint: '0', fn: () => fitDay(false) }, grid_ && { label: 'All 24 hours', fn: () => fitDay(true) }, 'line',
     { label: 'Show free time', on: view.gaps, fn: () => look('gaps', !view.gaps) }, { label: 'Show weekends', on: view.weekends, fn: () => look('weekends', !view.weekends) }, !narrow() && { label: 'Side panel', on: sideOpen(), hint: '\\', fn: toggleSide },
-    narrow() && 'line', narrow() && kinds()]);
+    { label: 'Subjects and colours', fn: editSubjects }, narrow() && 'line', narrow() && kinds()]);
 }

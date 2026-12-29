@@ -4,11 +4,12 @@ import { all, get, patch, put, remove, undoable } from './store.js';
 import { goals, habits, isDone, measureNow, nextStep, progress, slots, still } from './plan.js';
 import { addDays, clock, dayLabel, diffDays, today, isDate } from './time.js';
 import { face, guessTag, TAGS } from './tags.js';
+import { colorOf } from './colors.js';
 import { openTalk, send } from './talk.js';
 import { startFocus } from './focus.js';
 import { openWindow, register } from './nav.js';
 
-const color = (g) => (TAGS[g.tag] ?? TAGS.other).color;
+const color = (g) => colorOf(g);
 export function ring(v, size = 74, inside = null) {
   const R = 42, C = 2 * Math.PI * R;
   return h('div.gring', { style: { width: size + 'px', height: size + 'px' } }, svg('svg', { viewBox: '0 0 100 100' }, svg('circle', { cx: 50, cy: 50, r: R, class: 'back' }), v > 0 && svg('circle', { cx: 50, cy: 50, r: R, class: 'fill', 'stroke-dasharray': `${v * C} ${C}` })), h('span', {}, inside ?? `${Math.round(v * 100)}%`));

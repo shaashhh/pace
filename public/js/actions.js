@@ -1,7 +1,7 @@
 // Whatever writes to the calendar from text (an AI model or the built-in reader)
 // produces "actions". Everything is checked here before the owner ever sees it.
 import { isDate, toMin, WEEKDAYS, dow, addDays } from './time.js';
-import { TAGS, SELF_START, MOODS, guessTag } from './tags.js';
+import { asColor, TAGS, SELF_START, MOODS, guessTag } from './tags.js';
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const minutes = (v) => { const n = Math.round(Number(v)); return n >= 1 && n <= 1440 ? n : null; };
@@ -78,7 +78,7 @@ function one(a, ctx) {
           title, date, ...t, tag, repeat,
           days: t.start == null ? Math.min(60, Math.max(1, Math.round(Number(a.days)) || 1)) : 1,
           self: typeof a.self_start === 'boolean' ? a.self_start : SELF_START.has(tag),
-          step: str(a.first_step, 200), notes: str(a.notes, 2000), alert: alert(a.alert), ...(a.loud === true ? { loud: true } : {}),
+          step: str(a.first_step, 200), notes: str(a.notes, 2000), alert: alert(a.alert), ...(a.loud === true ? { loud: true } : {}), ...(asColor(a.color) ? { color: asColor(a.color) } : {}),
         },
       };
     }
@@ -97,6 +97,7 @@ function one(a, ctx) {
         Object.assign(set, t);
       }
       if (TAGS[s.tag]) set.tag = s.tag;
+      if ('color' in s) set.color = asColor(s.color);
       if (typeof s.notes === 'string') set.notes = str(s.notes, 2000);
       if (typeof s.first_step === 'string') set.step = str(s.first_step, 200);
       if (typeof s.self_start === 'boolean') set.self = s.self_start;
@@ -105,6 +106,10 @@ function one(a, ctx) {
       if ('repeat' in s) set.repeat = cleanRepeat(s.repeat);
       if (!Object.keys(set).length) throw 'a change had nothing in it';
       return { type: 'change_event', id: a.id, on: ev.repeat && isDate(a.on) ? a.on : null, set };
+    }
+    case 'set_subject': {
+      const name = need(str(a.name, 40), 'a subject has no name');
+      return { type: 'set_subject', name, tag: TAGS[a.tag] ? a.tag : guessTag(name) === 'other' ? 'study' : guessTag(name), color: need(asColor(a.color), `"${a.color}" is not a colour`) };
     }
     case 'remove_event': {
       const ev = ctx.events.get(a.id);

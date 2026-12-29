@@ -1,9 +1,12 @@
 // The front room. You decide what stands in it.
 import { $, closeSheet, fill, h, icon, narrow, reduced, sheet, toast } from './ui.js';
 import { setSettings, settings, undoable } from './store.js';
-import { dayCount, voice } from './plan.js';
+import { dayCount, soon } from './plan.js';
+import { nextQuote } from './quotes.js';
+import { colorOf } from './colors.js';
+import { go } from './calendar.js';
 import { clock, dayLabel, DAY_NAMES, dow, today, MONTHS, nowMin, parts } from './time.js';
-import { register } from './nav.js';
+import { openWindow, register } from './nav.js';
 import { nextAlarm, openAlarms } from './ring.js';
 import { BLOCKS, DEFAULT, layout } from './blocks.js';
 
@@ -12,10 +15,32 @@ let el = {}, editing = false; const made = new Map();
 const greet = () => { const m = nowMin(); return m < 240 ? 'Still up' : m < 720 ? 'Good morning' : m < 1020 ? 'Good afternoon' : m < 1290 ? 'Good evening' : 'Good night'; };
 const save = (home, say) => { const undo = undoable(() => setSettings({ home })); if (say) toast(say, undo); draw(); };
 
+/* ---------- the quote, and what is close ---------- */
+let quote = null, since = 0, turn = Number(localStorage.getItem('pace-quote') || 0), past = [];
+function turnQuote() {
+  const s = settings(); quote = nextQuote({ own: s.quotes, off: s.quotesOff, past, min: nowMin(), turn }); since = Date.now();
+  localStorage.setItem('pace-quote', String(++turn % 300)); if (quote) past = [...past, quote.text].slice(-20);
+}
+/** A new one each time Pace is opened or comes back after a while, and every five minutes. Never under somebody's eyes mid-scroll. */
+function drawQuote(now = false) {
+  if (now || !quote || Date.now() - since > 300000) {
+    turnQuote(); el.quote.hidden = !quote; if (!quote) return;
+    const n = quote.text.length; el.quote.dataset.size = n > 96 ? 'long' : n > 62 ? 'mid' : 'short';
+    fill(el.quote, h('blockquote', {}, quote.text), h('cite', {}, quote.by));
+    if (!reduced()) el.quote.animate([{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+}
+function drawSoon() {
+  const l = soon(), when = (x) => (x.n === 0 ? `today${x.start != null ? `, ${clock(x.start)}` : ''}` : x.n === 1 ? `tomorrow${x.start != null ? `, ${clock(x.start)}` : ''}` : `in ${x.n} days`);
+  const n = narrow() ? 1 : 2;
+  fill(el.soon, l.slice(0, n).map((x) => h('button', { class: x.n <= 2 ? 'close' : '', style: { '--c': colorOf(x.event ?? x.goal) }, onclick: () => (x.goal ? openWindow('goals') : go(x.date, 'day')) }, h('i.dot'), h('b', {}, x.title), h('span', {}, when(x)))), l.length > n && h('button', { 'aria-label': `${l.length - n} more coming up`, onclick: () => go(today(), 'list') }, h('span', {}, `+${l.length - n}`)));
+}
+
 function part(k) { el.root.dataset.part = k; localStorage.setItem('pace-part', k); el.tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.part === k))); }
 function mount(root) {
   made.clear();
-  el = { root, head: h('header.hello'), pills: h('div.pills'), pad: h('div.sheetpad'), tabs: h('div.ptabs', { role: 'group', 'aria-label': 'Show' }, PARTS.map(([k, t]) => h('button', { 'data-part': k, onclick: () => part(k) }, t))) };
+  el = { root, hi: h('div'), quote: h('button.lockin', { 'aria-label': 'Another quote', onclick: () => drawQuote(true) }), soon: h('div.soon'), head: h('header.hello'), pills: h('div.pills'), pad: h('div.sheetpad'), tabs: h('div.ptabs', { role: 'group', 'aria-label': 'Show' }, PARTS.map(([k, t]) => h('button', { 'data-part': k, onclick: () => part(k) }, t))) };
+  el.head.append(el.hi, el.quote, el.soon); quote = null;
   el.pad.append(el.tabs);
   root.append(h('div.today', {}, h('div.hero-room', {}, el.head, el.pills), el.pad));
   part(localStorage.getItem('pace-part') || 'now');
@@ -33,7 +58,8 @@ function size(id, d) { save(layout().map((x) => (x.id === id ? { ...x, w: SIZES[
 function draw() {
   if (!el.head) return;
   const t = today(), p = parts(t), name = settings().name, c = dayCount(), alarm = nextAlarm();
-  fill(el.head, h('p.eyebrow', {}, `${DAY_NAMES[dow(t)]} ${p.d} ${MONTHS[p.m - 1]}`, h('span', {}, clock(nowMin()))), h('h1', {}, `${greet()}${name ? ',' : '.'}`, name && h('br'), name && `${name}.`), h('p.voice', {}, voice()));
+  fill(el.hi, h('p.eyebrow', {}, `${DAY_NAMES[dow(t)]} ${p.d} ${MONTHS[p.m - 1]}`, h('span', {}, clock(nowMin()))), h('h1', {}, `${greet()}${name ? ',' : '.'}`, name && h('br'), name && `${name}.`));
+  drawQuote(); drawSoon();
   fill(el.pills, h('div.pill1', {}, h('i.pie', { style: { '--p': c.all ? c.done / c.all : 0 } }), h('b', {}, `${c.done} of ${c.all}`), h('span', {}, c.all && c.done === c.all ? 'summit' : 'done today')),
     h('button.pill1', { onclick: openAlarms }, '⏰', alarm ? [h('b', {}, clock(alarm.time)), h('span', {}, alarm.date === today() ? alarm.title : dayLabel(alarm.date))] : h('span', {}, 'Alarms')), h('button.pill1.tune', { 'aria-label': 'Edit this page', 'aria-pressed': String(editing), onclick: () => edit(!editing) }, icon('pencil'), h('span', {}, 'Edit page')));
   const home = layout(), want = new Set(home.map((x) => x.id));

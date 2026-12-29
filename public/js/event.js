@@ -3,6 +3,7 @@ import { patch, put, remove, undoable } from './store.js';
 import { firstStep, honest, isNow, isPast, runUp, sessionFor, slots } from './plan.js';
 import { addDays, clock, dayLabel, DAY_NAMES, diffDays, dow, isDate, length, nowMin, span, today, toHHMM, toMin } from './time.js';
 import { guessTag, SELF_START, TAGS } from './tags.js';
+import { colorField, colorOf, kindName, openColors } from './colors.js';
 import { go, place, reveal } from './calendar.js';
 import { startFocus } from './focus.js';
 import { propose } from './talk.js';
@@ -21,8 +22,8 @@ export function repeatText(r) {
 export function openEvent(o, at) {
   const e = o.ev, ses = sessionFor(o), tag = TAGS[e.tag] ?? TAGS.other, over = isPast(o), real = honest(e.tag, o.dur);
   const canStart = o.start != null && !ses && (e.self || isNow(o)) && diffDays(today(), o.date) <= 0;
-  sheet(h('div.card', { style: { '--c': tag.color } },
-    h('header', {}, h('p.eyebrow', {}, h('i.dot'), tag.name), h('button.round', { 'aria-label': 'Close', onclick: closeSheet }, icon('close'))),
+  sheet(h('div.card', { style: { '--c': colorOf(e) } },
+    h('header', {}, h('button.eyebrow.kindbtn', { title: 'Change kind or colour', onclick: (ev) => { const r = ev.currentTarget.getBoundingClientRect(); closeSheet(); openColors(e, o.id, { x: r.left, y: r.top }); } }, h('i.dot'), kindName(e), icon('down')), h('button.round', { 'aria-label': 'Close', onclick: closeSheet }, icon('close'))),
     h('h2', {}, e.title),
     h('p.when', {}, dayLabel(o.date).replace(/^./, (c) => c.toUpperCase()), o.start == null ? '' : `, ${span(o.start, o.dur)}`, o.start == null ? '' : h('span.dim', {}, ` ${length(o.dur)}`)),
     e.repeat && h('p.dim', {}, repeatText(e.repeat)),
@@ -86,22 +87,24 @@ export function del(o) {
 export function quickAdd(to, at, { box, onclose } = {}) {
   let slot = { dur: 60, days: 1, ...to }, tag = 'study', touched = false, read = null;
   const title = h('input.title', { placeholder: 'What is it?', 'aria-label': 'Title', maxLength: 200, autocomplete: 'off' }), said = h('p.said');
-  const tags = h('div.dots8', { role: 'radiogroup', 'aria-label': 'Kind' }, Object.entries(TAGS).map(([k, t]) => h('button', { type: 'button', role: 'radio', 'data-tag': k, title: t.name, 'aria-label': t.name, style: { '--c': t.color }, onclick: () => { touched = true; tag = k; paint(); title.focus(); } }, h('i')))), kind = h('span.dim');
+  const tags = h('div.dots8', { role: 'radiogroup', 'aria-label': 'Kind' }, Object.entries(TAGS).map(([k, t]) => h('button', { type: 'button', role: 'radio', 'data-tag': k, title: t.name, 'aria-label': t.name, style: { '--c': t.color }, onclick: () => { touched = true; tag = k; hue.setTag(k); paint(); title.focus(); } }, h('i')))), kind = h('span.dim');
+  let shade = TAGS[tag].color; const hue = colorField({ tag, title: () => now().title, onpaint: (c) => { shade = c; if (form) dress(); } });
   const words = (x) => `${dayLabel(x.date).replace(/^./, (c) => c.toUpperCase())}${x.start == null ? `${x.days > 1 ? ` to ${dayLabel(addDays(x.date, x.days - 1))}` : ', all day'}` : `, ${span(x.start, x.dur)}`}${x.repeat ? `. ${repeatText(x.repeat)}` : ''}`;
   const now = () => ({ ...slot, title: title.value.trim(), ...(read ?? {}) });
-  const paint = () => { tags.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.tag === tag))); kind.textContent = TAGS[tag].name; const x = now(); said.textContent = words(x); if (box) { box.style.setProperty('--c', TAGS[tag].color); box.firstChild.textContent = x.title || 'New'; if (x.start != null) { box.style.setProperty('--t', x.start); box.style.setProperty('--s', x.dur); box.lastChild.textContent = span(x.start, x.dur); } } form.style.setProperty('--c', TAGS[tag].color); };
+  const paint = () => { tags.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.tag === tag))); kind.textContent = TAGS[tag].name; const x = now(); said.textContent = words(x); if (box) { box.firstChild.textContent = x.title || 'New'; if (x.start != null) { box.style.setProperty('--t', x.start); box.style.setProperty('--s', x.dur); box.lastChild.textContent = span(x.start, x.dur); } } dress(); };
+  const dress = () => { form.style.setProperty('--c', shade); box?.style.setProperty('--c', shade); };
   title.addEventListener('input', () => {
     const v = title.value.trim(), a = v ? checkActions(readText(v, slot.date).slice(0, 1), { events: new Map(), dump: new Map() }).actions[0]?.event : null, day = v && findDate(` ${v} `, today());
     read = a && (a.start != null || a.repeat || day) ? { title: a.title, ...(a.start != null ? { start: a.start, dur: a.dur, days: 1 } : {}), ...(a.repeat ? { repeat: a.repeat, date: a.date } : {}), ...(day && !a.repeat ? { date: day[1] } : {}) } : null;
-    if (!touched) { const g = guessTag(v); tag = g === 'other' ? 'study' : g; }
+    if (!touched) { const g = guessTag(v); tag = g === 'other' ? 'study' : g; hue.setTag(tag); } else hue.renamed();
     paint();
   });
-  const form = h('form.card.quick', { onsubmit: (e) => {
+  let form = null; form = h('form.card.quick', { onsubmit: (e) => {
     e.preventDefault(); const x = now(); if (!x.title) return title.focus();
-    const undo = undoable(() => put('event', { title: x.title, date: x.date, start: x.start ?? null, dur: x.start == null ? 0 : x.dur, days: x.start == null ? x.days : 1, tag, self: SELF_START.has(tag), step: '', notes: '', repeat: x.repeat ?? null }));
+    const undo = undoable(() => put('event', { title: x.title, date: x.date, start: x.start ?? null, dur: x.start == null ? 0 : x.dur, days: x.start == null ? x.days : 1, tag, self: SELF_START.has(tag), step: '', notes: '', repeat: x.repeat ?? null, ...hue.save() }));
     closeSheet(); toast(`${x.title}. ${words(x)}.`, undo); requestAnimationFrame(() => reveal(x.date, x.start));
-  } }, title, said, h('div.line', {}, tags, kind), h('div.row.end', {}, h('button.link', { type: 'button', onclick: () => { const x = now(); closeSheet(); editEvent({ ...x, fill: { title: x.title, tag, self: SELF_START.has(tag), days: x.days, repeat: x.repeat ?? null } }); } }, 'More options'), h('button.primary', {}, 'Save')));
-  paint(); sheet(form, { label: 'New block', at, onclose }); title.focus();
+  } }, title, said, h('div.line', {}, tags, kind), hue.el, h('div.row.end', {}, h('button.link', { type: 'button', onclick: () => { const x = now(); closeSheet(); editEvent({ ...x, fill: { title: x.title, tag, self: SELF_START.has(tag), days: x.days, repeat: x.repeat ?? null } }); } }, 'More options'), h('button.primary', {}, 'Save')));
+  hue.paint(); paint(); sheet(form, { label: 'New block', at, onclose }); title.focus();
 }
 
 /* ---------- making or editing a block ---------- */
@@ -129,7 +132,9 @@ export function editEvent(o) {
   const days = new Set(e.repeat?.days ?? [dow(e.date)]);
   const wdays = h('div.wdays', {}, [1, 2, 3, 4, 5, 6, 0].map((d) => h('button', { type: 'button', 'aria-pressed': String(days.has(d)), 'aria-label': DAY_NAMES[d],
     onclick: (ev) => { days.has(d) ? days.size > 1 && days.delete(d) : days.add(d); ev.currentTarget.setAttribute('aria-pressed', days.has(d)); } }, DAY_NAMES[d][0])));
-  const tags = h('div.tags', { role: 'radiogroup', 'aria-label': 'Colour' }, Object.entries(TAGS).map(([k, t]) => h('button', { type: 'button', role: 'radio', 'data-tag': k, style: { '--c': t.color }, onclick: () => { touchedTag = true; setTag(k); } }, h('i.dot'), t.name)));
+  const tags = h('div.tags', { role: 'radiogroup', 'aria-label': 'Kind' }, Object.entries(TAGS).map(([k, t]) => h('button', { type: 'button', role: 'radio', 'data-tag': k, style: { '--c': t.color }, onclick: () => { touchedTag = true; setTag(k); } }, h('i.dot'), t.name)));
+  const hue = colorField({ tag, color: e.color ?? null, subject: e.subject ?? undefined, title: () => f.title.value, onpaint: (c) => form?.style.setProperty('--c', c) });
+  let form = null;
   const times = h('span.times', {}, f.start, h('span.dim', {}, 'to'), f.end);
   const until = h('label.until', {}, 'until', f.until), stepRow = h('label.field', {}, h('span', {}, 'First step'), f.step);
   const warn = h('p.error', { hidden: true });
@@ -142,7 +147,7 @@ export function editEvent(o) {
   function setTag(k) {
     tag = k;
     tags.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.tag === k));
-    form.style.setProperty('--c', TAGS[k].color);
+    hue.setTag(k);
     if (!touchedSelf) { f.self.checked = SELF_START.has(k); refresh(); }
   }
   f.self.addEventListener('change', () => { touchedSelf = true; });
@@ -151,9 +156,9 @@ export function editEvent(o) {
   f.start.addEventListener('change', () => { const s = toMin(f.start.value); if (s != null) f.end.value = toHHMM(s + gap); });
   f.date.addEventListener('change', () => { if (!old && days.size === 1 && isDate(f.date.value)) { days.clear(); days.add(dow(f.date.value)); [1, 2, 3, 4, 5, 6, 0].forEach((d, i) => wdays.children[i].setAttribute('aria-pressed', days.has(d))); } });
 
-  const form = h('form.card.edit', { onchange: refresh, onsubmit: (ev) => { ev.preventDefault(); submit(); } },
+  form = h('form.card.edit', { onchange: refresh, onsubmit: (ev) => { ev.preventDefault(); submit(); } },
     h('header', {}, h('p.eyebrow', {}, old ? 'Edit' : 'New block'), h('button.round', { type: 'button', 'aria-label': 'Close', onclick: closeSheet }, icon('close'))),
-    f.title, tags,
+    f.title, tags, hue.el,
     h('div.line', {}, f.date, times, h('label.check', {}, f.all, 'All day')),
     h('div.line', {}, f.repeat, f.alert, wdays, until), which,
     h('div.line', {}, h('label.check', {}, f.self, "I have to start this myself"), h('label.check', {}, f.loud, 'Ring like an alarm')), stepRow,
@@ -183,6 +188,7 @@ export function editEvent(o) {
     if (repeat?.freq === 'weekly' && !one) while (!repeat.days.includes(dow(first))) first = addDays(first, 1);
     if (repeat?.until && repeat.until < first && !one) return fail('It ends before it starts.');
     const undo = undoable(() => {
+      Object.assign(set, hue.save());
       if (!old) put('event', { ...set, date: first, repeat });
       else if (one) place(o, set);
       else patch(o.id, { ...set, date: first, repeat });
@@ -191,7 +197,7 @@ export function editEvent(o) {
     toast(old ? 'Saved.' : `${title}, ${dayLabel(first)}${start == null ? '' : ' at ' + clock(start)}.`, undo);
   }
   setTag(tag);
-  if (!old) f.title.addEventListener('input', () => { if (touchedTag) return; const g = guessTag(f.title.value); setTag(g === 'other' ? 'study' : g); });
+  f.title.addEventListener('input', () => { if (old || touchedTag) return hue.renamed(); const g = guessTag(f.title.value); setTag(g === 'other' ? 'study' : g); hue.renamed(); });
   refresh();
   sheet(form, { label: old ? 'Edit block' : 'New block' });
   if (!old) f.title.focus();

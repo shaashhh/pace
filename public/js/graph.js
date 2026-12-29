@@ -4,6 +4,7 @@ import { all, get, patch, put, remove, undoable } from './store.js';
 import { slots } from './plan.js';
 import { clock, dayLabel, today } from './time.js';
 import { guessTag, TAGS } from './tags.js';
+import { colorOf } from './colors.js';
 import { random } from './scene.js';
 import { startFocus } from './focus.js';
 import { register } from './nav.js';
@@ -12,7 +13,7 @@ let canvas, ctx, panel, box, raf = 0, sel = null, hover = null, linking = false,
 const pts = new Map(), view = { x: 0, y: 0, k: 1, set: false };
 let edges = [];
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-const color = (n) => (TAGS[n.tag] ?? TAGS.other).color;
+const color = (n) => colorOf(n);
 const radius = (n) => 5 + (n.weight || 3) * 3.4;
 
 /* ---------- data ---------- */

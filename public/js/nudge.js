@@ -3,7 +3,8 @@ import { closeSheet, h, icon, sheet, sheetOpen } from './ui.js';
 import { get } from './store.js';
 import { events, firstStep, running, sessionFor, until } from './plan.js';
 import { expand, occursOn, today } from './time.js';
-import { MOODS, TAGS } from './tags.js';
+import { MOODS } from './tags.js';
+import { colorOf } from './colors.js';
 import { openWindow } from './nav.js';
 import { colorDay, openDay } from './year.js';
 import { handleRing } from './ring.js';
@@ -15,7 +16,7 @@ const seen = new Set(JSON.parse(sessionStorage.getItem('pace-seen') || '[]'));
 const begin = (o) => startFocus({ title: o.ev.title, tag: o.ev.tag, step: firstStep(o.ev), guess: o.dur, eventId: o.id, date: o.date });
 
 export function openNudge(o) {
-  sheet(h('div.card.nudge', { style: { '--c': (TAGS[o.ev.tag] ?? TAGS.other).color } },
+  sheet(h('div.card.nudge', { style: { '--c': colorOf(o.ev) } },
     h('header', {}, h('p.eyebrow', {}, h('i.dot'), 'Now'), h('button.round', { 'aria-label': 'Close', onclick: closeSheet }, icon('close'))),
     h('h2', {}, o.ev.title), h('p.step', {}, h('small', {}, 'First step'), firstStep(o.ev)),
     h('button.primary.big', { onclick: () => begin(o) }, icon('play'), 'Start, five minutes'),

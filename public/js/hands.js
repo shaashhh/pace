@@ -2,7 +2,7 @@
 import { $, h, menu, narrow, toast } from './ui.js';
 import { get, patch, put, remove, undoable } from './store.js';
 import { addDays, clock, dayLabel, diffDays, expand, length, span, today } from './time.js';
-import { TAGS } from './tags.js';
+import { colorMenu, colorOf } from './colors.js';
 import { color, drawCalendar, fine, go, place, range, snapTo, step, view } from './calendar.js';
 import { del, editEvent, openEvent, quickAdd } from './event.js';
 import { reseries } from './series.js';
@@ -145,7 +145,7 @@ export function change(o, set, text) {
 }
 function copyTo(ev, set) { const { id, repeat, except, ...rest } = ev; let made; const undo = undoable(() => { made = put('event', { ...rest, repeat: null, ...set }); }); sel = `${made}|${set.date}`; drawCalendar(); toast('Copied.', undo); }
 /** Something with no time yet, dragged in from the tray. */
-export function carry(e, item) { begin(e, { kind: 'item', title: item.title, dur: item.dur, color: (TAGS[item.tag] ?? TAGS.other).color, drop: (to) => { const undo = undoable(() => item.land(to)); drawCalendar(); toast(says(to) + '.', undo); }, tap: item.tap }); }
+export function carry(e, item) { begin(e, { kind: 'item', title: item.title, dur: item.dur, color: colorOf(item), drop: (to) => { const undo = undoable(() => item.land(to)); drawCalendar(); toast(says(to) + '.', undo); }, tap: item.tap }); }
 
 /* ---------- empty space ---------- */
 export function stamp(e, kind) {
@@ -172,7 +172,7 @@ function fresh(to) {
 export function blockMenu(e, o) {
   e.preventDefault(); e.stopPropagation(); if (D) cancel(); select(o);
   const later = (n) => change(o, { date: addDays(o.date, n) }, `${dayLabel(addDays(o.date, n))}${o.start == null ? '' : `, ${span(o.start, o.dur)}`}`);
-  const dots = h('div.dots8', { role: 'group', 'aria-label': 'Kind' }, Object.entries(TAGS).map(([k, t]) => h('button', { title: t.name, 'aria-label': t.name, 'aria-pressed': String(o.ev.tag === k), style: { '--c': t.color }, onclick: () => { m.shut(); toast(`${t.name}.`, undoable(() => patch(o.id, { tag: k }))); } }, h('i')))), m = menu({ x: e.clientX, y: e.clientY }, [dots, 'line',
+  const m = menu({ x: e.clientX, y: e.clientY }, [colorMenu(o.ev, o.id, () => m.shut()), 'line',
     { label: 'Open', hint: 'Enter', fn: () => openEvent(o, D0(o)) }, { label: 'Edit', icon: 'pencil', fn: () => editEvent(o) }, { label: 'Duplicate', hint: 'Ctrl D', icon: 'copy', fn: () => twin(o) }, { label: 'Copy', hint: 'Ctrl C', fn: () => { held = { ev: o.ev, start: o.start, dur: o.dur }; toast('Copied. Right-click a time to paste.'); } }, 'line',
     { label: 'Tomorrow', fn: () => later(1) }, { label: 'Next week', fn: () => later(7) }, { label: o.start == null ? 'Give it a time' : 'Make it all day', fn: () => (o.start == null ? change(o, { start: 540, dur: 60, days: 1 }, '9am') : change(o, { start: null, dur: 0, days: 1 }, 'All day')) }, 'line', { label: 'Delete', hint: 'Del', icon: 'trash', warn: true, fn: () => del(o) }]);
 }

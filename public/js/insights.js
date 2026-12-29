@@ -4,6 +4,7 @@ import { all } from './store.js';
 import { dayOf, events, habitDays, habits, isPast, logOf, sessionFor, truth } from './plan.js';
 import { addDays, clock, dayLabel, expand, today, length, parts } from './time.js';
 import { MOODS, TAGS } from './tags.js';
+import { colorOf, subjectOf, subjects } from './colors.js';
 import { columns, figure, hideTip, line, rowsChart } from './charts.js';
 import { register } from './nav.js';
 
@@ -23,6 +24,7 @@ function draw() {
   const hab = habitDays(habits(), days), hd = hab.reduce((n, d) => n + d.due, 0), hx = hab.reduce((n, d) => n + d.done, 0), moods = range.map(dayOf).filter((d) => d?.mood);
   const hours = Array(24).fill(0); done.forEach((s) => { hours[new Date(s.started).getHours()] += s.actual; });
   const kinds = Object.keys(TAGS).map((k) => [k, sum(done.filter((s) => s.tag === k))]).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
+  const bySubject = subjects().map((q) => [q, sum(done.filter((s) => subjectOf(s)?.id === q.id))]).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
   const pairs = Object.keys(TAGS).map((k) => [k, all('session').filter((s) => s.tag === k && s.outcome === 'done' && s.guess >= 5)]).filter(([, l]) => l.length >= 3);
 
   /* sentences, only when there is enough to back them up */
@@ -42,6 +44,7 @@ function draw() {
       figure('Focus, day by day', null, columns(range.map((d, i) => ({ label: `${parts(d).d}/${parts(d).m}`, value: Math.round(per.get(d)), tip: dayLabel(d), show: i % Math.ceil(days / (narrow() ? 4 : 6)) === 0 })), { fmt: length, time: true, name: 'Minutes of focus each day' }), ['Day', 'Focus'], range.filter((d) => per.get(d)).reverse().map((d) => [dayLabel(d), length(per.get(d))])),
       figure('When you get things done', null, columns(hours.map((v, i) => ({ label: clock(i * 60), value: Math.round(v), tip: `Started between ${clock(i * 60)} and ${clock(i * 60 + 60)}`, show: i % 4 === 0 })), { fmt: length, time: true, name: 'Focus by hour of the day' }), ['Hour', 'Focus'], hours.map((v, i) => [clock(i * 60), length(v)]).filter((r) => r[1] !== '0 min')),
       figure('Where the time went', null, rowsChart(kinds.map(([k, v]) => ({ label: TAGS[k].name, color: TAGS[k].color, bars: [{ value: v, text: length(v), tip: TAGS[k].name, color: 'var(--lamp)' }] })))),
+      bySubject.length > 0 && figure('By subject', null, rowsChart(bySubject.map(([q, v]) => ({ label: q.name, color: colorOf(q), bars: [{ value: v, text: length(v), tip: q.name, color: colorOf(q) }] })))),
       pairs.length > 0 && figure('Guess and real', 'Typical block, every time you pressed Done.', h('div', {}, h('ul.legend.flat', {}, h('li', {}, h('i', { style: { background: '#6b6760' } }), 'You guessed'), h('li', {}, h('i', { style: { background: 'var(--lamp)' } }), 'It took')),
         rowsChart(pairs.map(([k, l]) => ({ label: TAGS[k].name, bars: [{ value: mid(l.map((s) => s.guess)), text: length(mid(l.map((s) => s.guess))), tip: 'You guessed', color: '#6b6760' }, { value: mid(l.map((s) => s.actual)), text: length(mid(l.map((s) => s.actual))), tip: 'It took', color: 'var(--lamp)' }] })))))) : '',
     logged.length ? h('div.chartgrid', {}, logged) : '',

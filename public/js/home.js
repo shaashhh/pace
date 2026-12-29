@@ -3,7 +3,8 @@ import { closeSheet, fill, h, icon, narrow, sheet, toast } from './ui.js';
 import { all, patch, put, remove, undoable } from './store.js';
 import { events, firstStep, habits, isDone, isNow, isOn, nowAndNext, running, sessionFor, slipped, until, voice } from './plan.js';
 import { clock, dayLabel, expand, today, length, nowMin } from './time.js';
-import { guessTag, TAGS } from './tags.js';
+import { guessTag } from './tags.js';
+import { colorOf } from './colors.js';
 import { drawCalendar, go, MODES, setTray, step, view, viewMenu } from './calendar.js';
 import { carry } from './hands.js';
 import { moveIt, openEvent, quickAdd } from './event.js';
@@ -32,13 +33,13 @@ function mount(el, bar) {
 /** Thoughts with no time yet. Drag one onto the calendar and it has one. */
 function tray() {
   const list = all('dump').filter((x) => !x.done).sort((a, b) => b.at - a.at);
-  return h('div.tray', {}, h('h3', {}, 'Waiting for a time'), list.length ? list.slice(0, 12).map((x) => h('div.trayitem', { style: { '--c': (TAGS[x.tag] ?? TAGS.other).color }, onpointerdown: (e) => carry(e, { title: x.text, dur: x.minutes ?? 30, tag: x.tag, land: (to) => { put('event', { title: x.text, date: to.date, start: to.start, dur: to.start == null ? 0 : to.dur, days: 1, tag: x.tag ?? 'other', self: true, step: x.step ?? '', notes: '', repeat: null }); remove(x.id); } }) }, h('i.dot'), h('span', {}, x.text), h('small', {}, `${x.minutes ?? 30}m`))) : h('p.dim', {}, 'Nothing. Type below, then drag it across.'),
+  return h('div.tray', {}, h('h3', {}, 'Waiting for a time'), list.length ? list.slice(0, 12).map((x) => h('div.trayitem', { style: { '--c': colorOf(x) }, onpointerdown: (e) => carry(e, { title: x.text, dur: x.minutes ?? 30, tag: x.tag, land: (to) => { put('event', { title: x.text, date: to.date, start: to.start, dur: to.start == null ? 0 : to.dur, days: 1, tag: x.tag ?? 'other', self: true, step: x.step ?? '', notes: '', repeat: null }); remove(x.id); } }) }, h('i.dot'), h('span', {}, x.text), h('small', {}, `${x.minutes ?? 30}m`))) : h('p.dim', {}, 'Nothing. Type below, then drag it across.'),
     h('form', { onsubmit: (e) => { e.preventDefault(); const i = e.currentTarget.firstChild, text = i.value.trim(); if (text) put('dump', { text, tag: guessTag(text), at: Date.now() }); } }, h('input', { placeholder: 'Something to fit in', 'aria-label': 'Something to fit in', maxLength: 200 })));
 }
 export function drawNow() {
   if (nav.at !== 'calendar' || !land) return;
   const run = running(), { now, next } = nowAndNext(), late = slipped(), t = today();
-  const items = expand(events(), t, t).filter((o) => o.start != null).map((o) => ({ at: o.start, title: `${o.ev.title}\n${clock(o.start)}`, color: (TAGS[o.ev.tag] ?? TAGS.other).color, done: sessionFor(o)?.outcome === 'done', live: isNow(o) && sessionFor(o)?.outcome !== 'done', onclick: () => { hideTip(); openEvent(o); } }));
+  const items = expand(events(), t, t).filter((o) => o.start != null).map((o) => ({ at: o.start, title: `${o.ev.title}\n${clock(o.start)}`, color: colorOf(o.ev), done: sessionFor(o)?.outcome === 'done', live: isNow(o) && sessionFor(o)?.outcome !== 'done', onclick: () => { hideTip(); openEvent(o); } }));
   drawScene(land, { seed: t, min: nowMin(), items, walking: Boolean(run) });
   const inTime = (x) => { const m = until(x); return m < 720 ? `in ${length(m)}` : `${dayLabel(x.date)}, ${clock(x.start)}`; };
   const other = !run && now && next ? h('button.then', { onclick: () => openEvent(next) }, `Then ${next.ev.title}, ${inTime(next)}`) : null;
@@ -53,7 +54,7 @@ export function drawNow() {
 }
 export function openLate(late) {
   sheet(h('div.card', {}, h('header', {}, h('p.eyebrow', {}, 'It happens'), h('button.round', { 'aria-label': 'Close', onclick: closeSheet }, icon('close'))), h('h2', {}, 'Slipped by'),
-    late.map((x) => h('div.item', { style: { '--c': (TAGS[x.ev.tag] ?? TAGS.other).color } }, h('i.dot'), h('div', {}, h('b', {}, x.ev.title), h('small', {}, `${dayLabel(x.date)}, ${clock(x.start)}`)), h('button.link', { onclick: () => moveIt(x) }, 'Move'), h('button.link', { onclick: () => { closeSheet(); toast('Let go.', undoable(() => patch(x.id, { let: true }))); } }, 'Let go'))),
+    late.map((x) => h('div.item', { style: { '--c': colorOf(x.ev) } }, h('i.dot'), h('div', {}, h('b', {}, x.ev.title), h('small', {}, `${dayLabel(x.date)}, ${clock(x.start)}`)), h('button.link', { onclick: () => moveIt(x) }, 'Move'), h('button.link', { onclick: () => { closeSheet(); toast('Let go.', undoable(() => patch(x.id, { let: true }))); } }, 'Let go'))),
     h('div.row', {}, h('button', { onclick: () => { closeSheet(); toast('All let go. Clean slate.', undoable(() => late.forEach((x) => patch(x.id, { let: true })))); } }, 'Let all of it go'))), { label: 'Slipped by' });
 }
 const draw = () => { drawNow(); drawCalendar(); };

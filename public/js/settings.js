@@ -1,8 +1,10 @@
-import { closeSheet, h, icon, sheet, toast } from './ui.js';
+import { closeSheet, fill, h, icon, sheet, toast } from './ui.js';
 import { all, api, forget, put, setSettings, settings, sync, unsent, undoable } from './store.js';
 import { toHHMM, toMin, today } from './time.js';
 import { readIcs, writeIcs } from './ics.js';
 import { setAi } from './talk.js';
+import { editSubjects } from './colors.js';
+import { QUOTES } from './quotes.js';
 import { openAlarms } from './ring.js';
 import { KINDS } from './tags.js';
 
@@ -30,6 +32,7 @@ export async function openSettings() {
       h('label.field', {}, h('span', {}, 'What the assistant should know about you'), about),
       h('label.field', {}, h('span', {}, 'When I dodge things'), h('select', { onchange: (e) => setSettings({ push: e.target.value }) }, [['calm', 'Stay calm'], ['mix', 'Calm first, blunter each time'], ['blunt', 'Just be blunt']].map(([v, t]) => h('option', { value: v, selected: (s.push ?? 'calm') === v }, t)))),
       h('label.field', {}, h('span', {}, 'Open Pace on'), h('select', { onchange: (e) => setSettings({ open: e.target.value }) }, [['today', 'Today'], ['calendar', 'Calendar']].map(([v, t]) => h('option', { value: v, selected: (s.open ?? 'today') === v }, t))))),
+    section('Quotes and colours', h('div.row', {}, h('button', { onclick: editQuotes }, 'Quotes'), h('button', { onclick: editSubjects }, 'Subjects'))),
     section('Alarms', h('div.row', {}, h('button', { onclick: openAlarms }, 'Open alarms'))),
     section('Assistant', ai),
     section('Nudges on this device', push),
@@ -43,6 +46,19 @@ export async function openSettings() {
     section('This device', h('button.link.warn', { onclick: leave }, 'Sign out'))), { label: 'Settings', wide: true });
   drawPush(push);
   try { drawAi(ai, await api('ai')); } catch (e) { ai.replaceChildren(h('p.error', {}, e.message)); }
+}
+
+/** Your own lines, and which of the others may show. */
+export function editQuotes() {
+  const card = h('div.card.quotecard'), text = h('input', { placeholder: 'A line that gets you moving', 'aria-label': 'Quote', maxLength: 160 }), by = h('input', { placeholder: 'Who said it (optional)', 'aria-label': 'Who said it', maxLength: 60 });
+  const paint = () => {
+    const s = settings(), own = s.quotes ?? [], off = new Set(s.quotesOff ?? []), line = (q, on, press, label) => h('div.qline', { class: on ? '' : 'off' }, h('div', {}, h('p', {}, q.text), q.by && h('small.dim', {}, q.by)), h('button.link', { onclick: press, 'aria-label': `${label}: ${q.text}` }, label));
+    fill(card, h('header', {}, h('h2', {}, 'Quotes'), h('button.round', { 'aria-label': 'Close', onclick: closeSheet }, icon('close'))), h('p.dim', {}, 'They take turns on Today. Tap one there for the next. Late at night only the calm ones show.'),
+      h('form.stack', { onsubmit: (e) => { e.preventDefault(); const t = text.value.trim(); if (!t) return text.focus(); setSettings({ quotes: [{ text: t, by: by.value.trim() }, ...own.filter((q) => q.text !== t)].slice(0, 200) }); text.value = by.value = ''; paint(); } }, text, by, h('div.row', {}, h('button.primary', {}, 'Add mine'))),
+      own.length > 0 && h('h3', {}, 'Yours'), own.map((q) => line(q, true, () => { const undo = undoable(() => setSettings({ quotes: own.filter((x) => x !== q) })); paint(); toast('Gone.', () => { undo(); paint(); }); }, 'Remove')),
+      h('h3', {}, 'The rest'), QUOTES.map((q) => { const on = !off.has(q.text); return line(q, on, () => { on ? off.add(q.text) : off.delete(q.text); setSettings({ quotesOff: [...off] }); paint(); }, on ? 'Hide' : 'Show'); }));
+  };
+  paint(); sheet(card, { label: 'Quotes' });
 }
 
 /** The AIs in the order they are asked: the first answers, the rest step in when it can't. */

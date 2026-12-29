@@ -3,10 +3,11 @@ import { patch, put, undoable } from './store.js';
 import { count, habits, habitSpan, isDone, isOn, setMark, streak } from './plan.js';
 import { addDays, addMonths, clock, dayLabel, DAY_NAMES, daysInMonth, diffDays, dow, today, makeDate, MONTHS, parts, toHHMM, toMin } from './time.js';
 import { face, guessTag, TAGS } from './tags.js';
+import { colorOf } from './colors.js';
 import { donut, figure, hideTip, line, tipped } from './charts.js';
 import { register } from './nav.js';
 
-const color = (x) => (TAGS[x.tag] ?? TAGS.other).color;
+const color = (x) => colorOf(x);
 
 /** One tap adds one. When it is full, a tap clears it. */
 export function tick(x, date, from) {
