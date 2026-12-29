@@ -40,6 +40,7 @@ export function handle(go_) {
   if (go_.kind === 'five') return showFocus();
   if (go_.kind === 'alarm') return handleRing(go_);
   if (go_.kind === 'habit') return openWindow('today');
+  if (go_.kind === 'todo') return openWindow('todo');
   if (go_.kind === 'day' && go_.date) return MOODS[go_.action] ? colorDay(go_.date, go_.action) : openDay(go_.date);
   const ev = go_.event && get(go_.event);
   if (!ev || !go_.date || !occursOn(ev, go_.date)) return;

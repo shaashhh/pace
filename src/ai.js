@@ -162,7 +162,7 @@ ACTIONS (dates "YYYY-MM-DD", times 24h "HH:MM", ? means optional)
 {"type":"change_event","id","on":date|null,"set":{title,date,start,end,tag,notes,first_step,self_start,alert,loud,color,repeat}} {"type":"remove_event","id","on":date|null}   on = only that day of a repeating event; null = all of it
 {"type":"set_subject","name","tag","color"}   "make statistics blue": every block with that word in its name takes the colour. Colours: red orange amber yellow lime green teal cyan blue indigo purple magenta pink brown grey, or "#rrggbb"
 {"type":"start_now","title","minutes","first_step","event_id"?,"dump_id"?}   to begin now, or when asked what to do now
-{"type":"add_dump","text","minutes"?,"today"?:true} {"type":"change_dump","id","set":{text,minutes,done}} {"type":"remove_dump","id"}   thoughts and tasks with no time
+{"type":"add_dump","text","due"?:date,"time"?,"minutes"?,"star"?:true if it matters,"steps"?:["short"],"today"?:true} {"type":"change_dump","id","set":{text,due,time,minutes,star,today,done}} {"type":"remove_dump","id"}   the TO-DO list: tasks with no slot in the day. "submit the report by friday" is a to-do with a due date, not an event
 {"type":"add_habit","name","tag","days":["mon"] or [] for daily,"time"|null,"target":1,"unit"?,"first_step"?} {"type":"change_habit","id","set":{...}} {"type":"remove_habit","id"} {"type":"tick_habit","id","date","n"?:new total, 0 clears}
 {"type":"set_day","date","mood":"good|ok|bad","note"?}   only when they say how a day went
 {"type":"add_node","ref","title","weight":1-5,"tag"} {"type":"change_node","id","set":{title,weight,tag,note,done}} {"type":"remove_node","id"} {"type":"link","a","b"} {"type":"unlink","a","b"}   the priority map; a and b are ids, or refs from this answer
@@ -206,7 +206,7 @@ export function buildSystem(ctx) {
 NOW: ${DAY_NAMES[dow(t)]} ${t}, ${clip(ctx.time, 5)}
 DATES: ${dates}
 USABLE HOURS: ${clip(ctx.hours, 20)}${line('ABOUT THEM', ctx.about, 1600)}${line('PUSH STYLE', ctx.push, 10)}${line('TIME TRUTH', ctx.truth, 400)}${line('RUNNING NOW', ctx.running, 200)}${line('SUBJECTS', ctx.subjects, 600)}
-\nCALENDAR (id | when | title | tag):\n${clip(ctx.calendar, 14000) || 'empty'}${part('DUMP (id | text)', ctx.dumpList, 2500)}${part('HABITS (id | name | when | record)', ctx.habits, 2000)}${part('GOALS (id | title | by | progress | next step)', ctx.goals, 2500)}${part('PRIORITIES (id | title | weight | linked to)', ctx.priorities, 2500)}${part('ALARMS (id | title | time | days)', ctx.alarms, 900)}${part('NOTES (id | title | start)', ctx.notes, 1800)}${line('DAILY LOG, last days', ctx.logs, 900)}${line('DAY COLOURS', ctx.moods, 600)}`;
+\nCALENDAR (id | when | title | tag):\n${clip(ctx.calendar, 14000) || 'empty'}${part('TO-DO (id | text | due)', ctx.dumpList, 2500)}${part('HABITS (id | name | when | record)', ctx.habits, 2000)}${part('GOALS (id | title | by | progress | next step)', ctx.goals, 2500)}${part('PRIORITIES (id | title | weight | linked to)', ctx.priorities, 2500)}${part('ALARMS (id | title | time | days)', ctx.alarms, 900)}${part('NOTES (id | title | start)', ctx.notes, 1800)}${line('DAILY LOG, last days', ctx.logs, 900)}${line('DAY COLOURS', ctx.moods, 600)}`;
 }
 
 export function readJson(text) {

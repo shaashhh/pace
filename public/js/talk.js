@@ -1,7 +1,7 @@
 // The one box: talk to it, or dump a thought in it. Pace files things either way.
 import { $, fill, h, icon, toast } from './ui.js';
 import { all, api, get, patch, put, remove, sync, undoable } from './store.js';
-import { addLearned, context, count, firstStep, getUp, goToBed, honest, logOf, setDay, setLog, setMark, slots } from './plan.js';
+import { addLearned, context, count, getUp, goToBed, honest, logOf, setDay, setLog, setMark } from './plan.js';
 import { clock, dayLabel, DAY_NAMES, today, length, nowMin, span } from './time.js';
 import { MOODS } from './tags.js';
 import { colorOf, paintEvery, subjects } from './colors.js';
@@ -12,6 +12,7 @@ import { onlyOn } from './alarms.js';
 import { go, place } from './calendar.js';
 import { repeatText } from './event.js';
 import { startFocus } from './focus.js';
+import { finish } from './todo.js';
 
 let thinking = false, slow = false, turn = 0;
 export const aiOn = () => localStorage.getItem('pace-ai') === '1';
@@ -60,7 +61,7 @@ function apply(actions) {
         break;
       }
       case 'add_dump': put('dump', { ...a.item, ...(a.item.today ? { today: today() } : {}), at: Date.now() }); break;
-      case 'change_dump': patch(a.id, a.set); break;
+      case 'change_dump': { const x = get(a.id), { done, today: on, ...set } = a.set; if (!x) break; patch(a.id, { ...set, ...(on == null ? {} : { today: on ? today() : null }) }); if (done != null && Boolean(x.done) !== done) finish(get(a.id)); break; }
       case 'remove_dump': case 'remove_note': case 'remove_goal': case 'remove_alarm': remove(a.id); break;
       case 'add_habit': put('habit', { ...a.habit, at: Date.now() }); break;
       case 'change_alarm': case 'change_habit': case 'change_node': patch(a.id, a.set); break;
@@ -131,7 +132,7 @@ function answer(reply, actions, problems = [], by = '') {
   if (actions.length && actions.every((a) => QUIET.has(a.type))) {
     const undo = undoable(() => { apply(actions); });
     say('pace', reply || 'Kept.', { by });
-    return toast(actions.length > 1 ? `${actions.length} kept.` : { add_dump: 'Kept in Dump.', add_note: 'Kept in Notes.', tick_habit: 'Ticked.', set_day: 'Coloured.', log: 'Logged.', sleep: 'Noted.', tick_step: 'Step done.', add_joy: 'In the jar.', add_learned: 'Kept. I will ask you again.' }[actions[0].type], undo);
+    return toast(actions.length > 1 ? `${actions.length} kept.` : { add_dump: 'On your to-do list.', add_note: 'Kept in Notes.', tick_habit: 'Ticked.', set_day: 'Coloured.', log: 'Logged.', sleep: 'Noted.', tick_step: 'Step done.', add_joy: 'In the jar.', add_learned: 'Kept. I will ask you again.' }[actions[0].type], undo);
   }
   say('pace', reply || (actions.length ? 'Like this?' : 'Nothing to change.'), { by, ...(actions.length ? { actions, status: 'pending' } : {}) });
   const first = actions.map((a) => a.event?.date ?? a.set?.date ?? a.on).filter(Boolean).sort()[0];
@@ -148,7 +149,7 @@ function offline(text, why) {
   actions.filter((a) => a.type === 'set_day').forEach((a) => { a.date = today(); });
   if (!actions.length) return say('pace', `${note}I couldn't read that. Try "yoga 4-5pm tuesday".`, { by });
   if (problems.length || !sure(text, actions)) return say('pace', `${note}I'm not sure I'd get that right, so I haven't guessed. One plan at a time works, like "yoga every mon, wed and fri 6-7pm".`, { by });
-  answer(note + (actions.every((a) => a.type === 'add_dump') ? 'Kept. It has no time yet.' : actions.every((a) => QUIET.has(a.type)) ? 'Kept.' : 'I read it as this. Right?'), actions, [], by);
+  answer(note + (actions.every((a) => a.type === 'add_dump') ? 'On your to-do list.' : actions.every((a) => QUIET.has(a.type)) ? 'Kept.' : 'I read it as this. Right?'), actions, [], by);
 }
 
 /* ---------- drawing ---------- */
@@ -165,9 +166,9 @@ function describe(a, m) {
       return { tag: next.tag, title: next.title, sub: `${moved ? `Move to ${when(next)}` : 'Update'}${ev.repeat ? (a.on ? ', just that day' : ', every time') : ''}` };
     }
     case 'remove_event': { const ev = get(a.id); return { tag: ev?.tag, title: ev?.title ?? 'Already gone', sub: `Remove${a.on ? ` on ${dayLabel(a.on)}` : ev?.repeat ? ' every time' : ''}`, gone: true }; }
-    case 'add_dump': return { tag: a.item.tag, title: a.item.text, sub: 'Keep in Dump' };
-    case 'change_dump': return { title: a.set.text ?? get(a.id)?.text ?? '', sub: a.set.done ? 'Tick off' : 'Update in Dump' };
-    case 'remove_dump': return { title: get(a.id)?.text ?? '', sub: 'Remove from Dump', gone: true };
+    case 'add_dump': return { tag: a.item.tag, title: a.item.text, sub: `To do${a.item.due ? `, by ${dayLabel(a.item.due)}` : ''}` };
+    case 'change_dump': return { title: a.set.text ?? get(a.id)?.text ?? '', sub: a.set.done ? 'Tick off' : 'Change to-do' };
+    case 'remove_dump': return { title: get(a.id)?.text ?? '', sub: 'Remove to-do', gone: true };
     case 'start_now': return { title: a.title, sub: a.step || 'Now' };
     case 'add_habit': return { tag: a.habit.tag, title: a.habit.name, sub: `New habit, ${a.habit.days.length ? a.habit.days.map((d) => DAY_NAMES[d].slice(0, 3)).join(', ') : 'every day'}${a.habit.target > 1 ? `, ${a.habit.target} ${a.habit.unit || 'times'}` : ''}${a.habit.time != null ? `, nudge at ${clock(a.habit.time)}` : ''}` };
     case 'change_habit': return { tag: get(a.id)?.tag, title: a.set.name ?? get(a.id)?.name ?? '', sub: 'Change habit' };
@@ -212,25 +213,6 @@ function proposal(m) {
 function startFrom(a) {
   const o = a.eventId && get(a.eventId), x = a.dumpId && get(a.dumpId);
   startFocus({ title: a.title, tag: o?.tag ?? x?.tag ?? 'other', step: a.step, guess: a.minutes, eventId: o && !o.repeat && o.date === today() ? a.eventId : null, dumpId: a.dumpId, date: today() });
-}
-
-export function dumpItem(x) {
-  const mins = x.minutes ?? 30;
-  return h('div.item', { style: { '--c': colorOf(x) } },
-    h('button.tick', { 'aria-label': `Tick off ${x.text}`, onclick: () => toast('One less.', undoable(() => patch(x.id, { done: true }))) }, icon('check')),
-    h('div', {}, h('b', {}, x.text), h('div.mini', {},
-      h('button.link', { onclick: () => startFocus({ title: x.text, tag: x.tag, step: firstStep(x), guess: mins, dumpId: x.id, date: today() }) }, 'Start'),
-      h('button.link', { onclick: () => schedule(x, mins) }, 'Give it a time'),
-      h('button.link', { onclick: () => toast('Gone.', undoable(() => remove(x.id))) }, 'Drop'))));
-}
-function schedule(x, mins) {
-  const dur = honest(x.tag, mins)?.dur ?? mins, [s] = slots(dur, 1);
-  if (!s) return toast('Nothing free this week.');
-  toast(`${dayLabel(s.date)} at ${clock(s.start)}, ${length(dur)}. Drag it if that's wrong.`, undoable(() => {
-    put('event', { title: x.text, date: s.date, start: s.start, dur, days: 1, tag: x.tag ?? 'other', self: true, step: x.step ?? '', notes: '', repeat: null });
-    remove(x.id);
-  }));
-  go(s.date);
 }
 
 export function drawTalk() {

@@ -77,7 +77,7 @@ export function push(style, n, e) {
 }
 
 /** What should buzz between two minutes ago and now? Pure, so it can be tested. */
-export function due({ events = [], sessions = [], habits = [], marks = [], days = [], alarms = [], logs = [], nights = [], settings = {}, date, min, at }) {
+export function due({ events = [], sessions = [], habits = [], marks = [], days = [], alarms = [], logs = [], nights = [], todos = [], settings = {}, date, min, at }) {
   const out = [];
   out.push(...ringing({ alarms, logs, settings, date, min })); // alarms ring even when nudges are off
   if (settings.nudges === false || asleep(nights, at)) return out; // nothing but alarms while they sleep
@@ -102,6 +102,9 @@ export function due({ events = [], sessions = [], habits = [], marks = [], days 
     if (marks.some((m) => m.habit === h.id && m.date === date && m.n >= (h.target || 1))) continue;
     out.push({ key: `h|${h.id}|${date}`, kind: 'habit', habit: h.id, date, title: h.name, body: h.step || 'The small version counts.' });
   }
+  const owed = todos.filter((x) => !x.done && x.due === date), loose = owed.filter((x) => x.time == null);
+  for (const x of owed) if (x.time != null && on(min - x.time)) out.push({ key: `t|${x.id}|${date}|${x.time}`, kind: 'todo', date, title: x.text, body: 'Due now.' });
+  if (loose.length && on(min - (settings.dayStart ?? 540))) out.push({ key: `td|${date}`, kind: 'todo', date, title: loose.length === 1 ? `Due today: ${loose[0].text}` : `${loose.length} due today`, body: loose.length === 1 ? 'Start small.' : loose.slice(0, 4).map((x) => x.text).join(', ') });
   const ask = settings.eveningAt ?? 1320, about = ask < 240 ? addDays(date, -1) : date; // asked after midnight, it is about the day that just ended
   if (settings.evening !== false && on(min - ask) && !days.some((d) => d.id === `d-${about}` && d.mood))
     out.push({ key: `d|${about}`, kind: 'day', date: about, title: about === date ? 'How was today?' : 'How was yesterday?', body: 'One tap. Honest is fine.' });
@@ -116,13 +119,13 @@ export async function tick(d, at = Date.now()) {
   const bell = await getMeta(d, 'bell');
   if (!bell?.on && !(await d.prepare('SELECT 1 FROM subs LIMIT 1').first())) return 0;
   const { results } = await d.prepare(
-    "SELECT id, kind, data FROM items WHERE deleted = 0 AND (kind IN ('event', 'settings', 'habit', 'alarm') OR (kind IN ('session', 'mark', 'day', 'log', 'night') AND mod > ?))").bind(at - 6 * 86400000).all();
+    "SELECT id, kind, data FROM items WHERE deleted = 0 AND (kind IN ('event', 'settings', 'habit', 'alarm', 'dump') OR (kind IN ('session', 'mark', 'day', 'log', 'night') AND mod > ?))").bind(at - 6 * 86400000).all();
   const of = (kind) => results.filter((r) => r.kind === kind).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
   const settings = of('settings')[0] ?? {};
   let now;
   try { now = localNow(settings.tz || 'Asia/Kolkata', at); } catch { now = localNow('Asia/Kolkata', at); }
   let fresh = 0;
-  for (const n of due({ events: of('event'), sessions: of('session'), habits: of('habit'), marks: of('mark'), days: of('day'), alarms: of('alarm'), logs: of('log'), nights: of('night'), settings, ...now, at })) if (await addNudge(d, n.key, n.kind === 'alarm' && n.loud ? (n.code = secret(), n) : n)) { fresh++; if (n.loud && bell?.on) await ringBell(d, bell, n); }
+  for (const n of due({ events: of('event'), sessions: of('session'), habits: of('habit'), marks: of('mark'), days: of('day'), alarms: of('alarm'), logs: of('log'), nights: of('night'), todos: of('dump'), settings, ...now, at })) if (await addNudge(d, n.key, n.kind === 'alarm' && n.loud ? (n.code = secret(), n) : n)) { fresh++; if (n.loud && bell?.on) await ringBell(d, bell, n); }
   if (fresh) await sendAll(d);
   if (now.min === 240) await d.prepare('DELETE FROM nudges WHERE at < ?').bind(at - 3 * 86400000).run();
   return fresh;

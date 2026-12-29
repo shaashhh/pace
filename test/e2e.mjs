@@ -33,7 +33,7 @@ const say = async (pg, t) => { if (!(await pg.locator('#say').isVisible())) awai
 await say(p, 'have yoga from 4-5pm every tuesday this month, team meet at 8 pm tomorrow');
 await p.waitForSelector('.offer.pending'); assert.equal(await p.locator('.offer.pending .item').count(), 2);
 await p.getByRole('button', { name: 'Yes, all 2' }).click(); await p.waitForSelector('.toast'); step('plain sentences work with no AI');
-await say(p, 'buy graph sheets'); await p.locator('[data-window=notes]').click(); await p.locator('.dumpcol .item', { hasText: 'Buy graph sheets' }).waitFor(); await p.locator('[data-window=calendar]').click(); step('dump keeps a loose thought');
+await say(p, 'buy graph sheets'); await p.locator('[data-window=notes]').click(); await p.locator('.dumpcol .todo', { hasText: 'Buy graph sheets' }).waitFor(); await p.locator('[data-window=calendar]').click(); step('dump keeps a loose thought');
 
 if (EXAMS) {
   await p.getByRole('button', { name: 'Settings' }).first().click(); await p.getByLabel('API key').fill('abc');

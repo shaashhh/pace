@@ -193,7 +193,7 @@ export const three = () => all('dump').filter((x) => x.today === today()).sort((
 export const leftOver = () => all('dump').filter((x) => !x.done && x.today && x.today < today() && diffDays(x.today, today()) <= 7).sort((a, b) => b.at - a.at);
 /** What today asks for: habits due, the three, and blocks they must start themselves. */
 export function dayCount() {
-  const t = today(), h = habits().filter((x) => isOn(x, t)), b = expand(events(), t, t).filter((o) => o.ev.self && o.start != null), l = three();
+  const t = today(), h = habits().filter((x) => isOn(x, t)), b = expand(events(), t, t).filter((o) => o.ev.self && o.start != null), l = all('dump').filter((x) => x.today === t || x.due === t || (x.due && x.due < t && !x.done));
   const done = h.filter((x) => isDone(x, t)).length + b.filter((o) => sessionFor(o)?.ended).length + l.filter((x) => x.done).length;
   return { done, all: h.length + b.length + l.length };
 }
@@ -214,6 +214,7 @@ export function soon(days = 60) {
     if ((e.repeat && !exam) || (o.date !== e.date && !e.repeat) || (!exam && !DUE.test(e.title)) || (n === 0 && o.start != null && o.start + o.dur <= m)) continue;
     if (sessionFor(o)?.outcome !== 'done') out.push({ title: e.title, date: o.date, n, start: o.start, event: e });
   }
+  for (const x of all('dump')) if (!x.done && x.due && x.due >= t && diffDays(t, x.due) <= days && !x.repeat) out.push({ title: x.text, date: x.due, n: diffDays(t, x.due), start: x.time ?? null, todo: x });
   for (const g of goals()) if (!g.done && g.by && g.by >= t && diffDays(t, g.by) <= days) out.push({ title: g.title, date: g.by, n: diffDays(t, g.by), start: null, goal: g });
   return out.sort((a, b) => a.n - b.n || (a.start ?? -1) - (b.start ?? -1));
 }
@@ -260,6 +261,6 @@ export function context() {
     truth: Object.entries(truth()).map(([k, f]) => `${TAGS[k]?.name ?? k} takes ${f.toFixed(1)}x their guess`).join('; '),
     running: run ? `${run.title}, ${length((Date.now() - run.started) / 60000)} in` : '',
     calendar: list.slice(0, 160).map((e) => eventLine(e) + note(e)).join('\n'),
-    dumpList: all('dump').filter((x) => !x.done).map((x) => `${x.id} | ${x.text}${x.minutes ? ` (${x.minutes} min)` : ''}`).join('\n'),
+    dumpList: all('dump').filter((x) => !x.done).map((x) => `${x.id} | ${x.text}${x.minutes ? ` (${x.minutes} min)` : ''}${x.due ? ` | due ${x.due}` : ''}${x.star ? ' | matters' : ''}${x.today === t ? ' | today' : ''}`).join('\n'),
   };
 }

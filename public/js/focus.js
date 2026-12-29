@@ -4,6 +4,7 @@ import { get, patch, put, undoable } from './store.js';
 import { running } from './plan.js';
 import { length, today } from './time.js';
 import { colorOf } from './colors.js';
+import { finish as finishTodo } from './todo.js';
 import { trek } from './peak.js';
 import { addLearned } from './plan.js';
 
@@ -26,7 +27,7 @@ function finish(s, outcome, quiet) {
   const actual = Math.max(1, Math.round((Date.now() - s.started) / 60000));
   const undo = undoable(() => {
     patch(s.id, { ended: Date.now(), actual, outcome });
-    if (outcome === 'done' && s.dumpId && get(s.dumpId)) patch(s.dumpId, { done: true });
+    if (outcome === 'done' && s.dumpId && get(s.dumpId)) { const x = get(s.dumpId); if (!x.done) finishTodo(x); }
   });
   open = false;
   if (outcome === 'done') embers($('.focus .clock') ?? document.body);

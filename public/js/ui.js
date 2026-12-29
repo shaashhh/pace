@@ -32,6 +32,7 @@ const PATHS = {
   fold: 'M6 14l6-6 6 6', down: 'M6 10l6 6 6-6', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', minus: 'M5 12h14', search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16.2 16.2L20.5 20.5', side: 'M4 5h16v14H4zM15 5v14', pencil: 'M4 20l1-4.5L16.5 4 20 7.5 8.5 19zM14 6.5l3.5 3.5', grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01', dice: 'M5 5h14v14H5zM9 9h.01M15 15h.01M12 12h.01', pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7',
   left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', close: 'M6 6l12 12M18 6L6 18', up: 'M12 19V5M6 11l6-6 6 6',
   play: 'M8 5.5v13l10.5-6.5z', check: 'M5 12.5l4.5 4.5L19 7.5', plus: 'M12 5v14M5 12h14', repeat: 'M4 11V9a3 3 0 013-3h12m-3-3l3 3-3 3M20 13v2a3 3 0 01-3 3H5m3 3l-3-3 3-3',
+  todo: 'M3.5 6.5l1.7 1.7L8.5 5M12 6.7h8.5M3.5 12.7l1.7 1.7 3.3-3.2M12 13h8.5M4 19h4M12 19h8.5', star: 'M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', calendar: 'M5 6h14v13H5zM5 10.5h14M9 4v3M15 4v3', trash: 'M5 7h14M10 7V4.5h4V7M7 7l1 12h8l1-12',
 };
 export function icon(name) {

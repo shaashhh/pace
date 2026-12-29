@@ -1,6 +1,6 @@
 // The windows of Pace and moving between them.
 import { $ } from './ui.js';
-export const WINDOWS = [['today', 'Today'], ['calendar', 'Calendar'], ['goals', 'Goals'], ['habits', 'Habits'], ['alarms', 'Alarms'], ['graph', 'Priorities'], ['year', 'Year'], ['notes', 'Notes'], ['insights', 'Insights'], ['talk', 'Talk']];
+export const WINDOWS = [['today', 'Today'], ['calendar', 'Calendar'], ['todo', 'To do'], ['goals', 'Goals'], ['habits', 'Habits'], ['alarms', 'Alarms'], ['graph', 'Priorities'], ['year', 'Year'], ['notes', 'Notes'], ['insights', 'Insights'], ['talk', 'Talk']];
 const views = {};
 export const nav = { at: null, changed: () => {} };
 /** view: { mount(root, bar), draw(), leave?() } */

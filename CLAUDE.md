@@ -14,6 +14,9 @@ plain words, and keep it that way.
   `series.js` is the pure maths for repeats, lanes and gaps; `ics.js` reads and writes .ics.
 - Today: every block is one entry in `BLOCKS` in `blocks.js` (add one there and it is on the shelf).
   The owner's layout is `home` in settings.
+- To do: one list, `dump` rows (it grew out of Dump, hence the name). `tasks.js` thinks and is tested, `todo.js` draws.
+  Tick only through `finish()`, which brings repeating ones back. `note` on a to-do ties it to a note.
+- The bar at the top right is `drawMood` in `year.js`: three dots everywhere, the pie and the pen on Today only.
 - Colour: always ask `colorOf(x)` in `colors.js`: its own colour, else its subject's, else its kind's. Kinds and
   their shades are in `tags.js`. A subject (`subject` rows) is a word and a colour; a block belongs to it when
   the word is in its name, or by hand (`subject`: an id, or '' for none). Exams keep theirs.
@@ -48,6 +51,6 @@ picked to stay apart for colour-blind eyes; unmarked days stay dark unless switc
 
 Checks: `npm test`. With `npm run dev` running on an empty database: `npm run test:e2e`.
 `test/push.mjs` covers notifications, `calendar.mjs` dragging and zoom, `home.mjs` editing Today, `ai.mjs` several AIs, `fresh.mjs` stale data,
-`look.mjs` quotes and colours, and
+`look.mjs` quotes and colours, `todo.mjs` the to-do list, and
 `windows.mjs` the other windows; each needs its
 own empty server (`PORT`, and `STATE` for its `--persist-to` folder).

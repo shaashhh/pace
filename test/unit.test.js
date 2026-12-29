@@ -276,3 +276,18 @@ test('subjects and colours', async () => {
   const r = checkActions([{ type: 'set_subject', name: 'Statistics', color: 'blue' }, { type: 'set_subject', name: 'X', color: 'nice' }, { type: 'add_event', title: 'Swim', date: t, color: 'teal' }], ctx);
   assert.deepEqual([r.actions[0].tag, r.actions[1].event.color, r.problems.length], ['study', '#4dbba7', 1]);
 });
+
+test('to-dos: reading a line, repeating, grouping', async () => {
+  const { readTodo, nextDue, group, topOf } = await import('../public/js/tasks.js'), T = '2026-12-29', r = (s) => readTodo(s, T); // a Tuesday
+  assert.deepEqual(r('lab report friday 5pm'), [{ text: 'Lab report', tag: 'class', due: '2027-01-01', time: 1020 }]);
+  assert.deepEqual([r('buy milk!')[0].star, r('buy milk!')[0].text, r('todo: buy milk')[0].text, r('buy milk')[0].due], [true, 'Buy milk', 'Buy milk', undefined]);
+  assert.deepEqual([r('laundry every sunday')[0].due, r('laundry every sunday')[0].repeat], ['2027-01-03', { freq: 'weekly', interval: 1, days: [0] }]);
+  assert.equal(r('gym 3 times a week')[0].text, 'Gym 3 times a week'); assert.equal(r('habit: read')[0].text, 'Habit: read'); assert.deepEqual(r('  '), []);
+  const l = r('laundry every sunday')[0]; assert.equal(nextDue(l, T), '2027-01-10'); assert.equal(nextDue({ ...l, due: '2026-12-13' }, T), '2027-01-03'); assert.equal(nextDue({ due: T }, T), null); assert.equal(nextDue({ due: '2026-01-31', repeat: { freq: 'daily', interval: 1 } }, T), '2026-12-30');
+  const x = [{ id: 1, due: '2026-12-20' }, { id: 2, due: T }, { id: 3, today: T, due: '2026-12-20' }, { id: 4, due: '2027-01-02' }, { id: 5, due: '2027-03-01' }, { id: 6, at: 1 }, { id: 7, at: 2 }, { id: 8, at: 0, star: true }, { id: 9, done: true }];
+  assert.deepEqual(group(x, T).map(([k, , i]) => [k, i.map((q) => q.id)]), [['late', [1]], ['today', [3, 2]], ['week', [4]], ['later', [5]], ['any', [8, 7, 6]]]); assert.deepEqual(topOf(x, T).map((q) => q.id), [3, 2, 1, 4]);
+  const { due } = await import('../src/push.js'), at = (min, todos) => due({ todos, date: T, min, at: 1e12 }).map((n) => n.title);
+  assert.deepEqual([at(540, [{ id: 'a', text: 'Report', due: T }, { id: 'b', text: 'Fees', due: T }, { id: 'c', text: 'Old', due: '2026-12-01' }]), at(540, [{ id: 'a', text: 'Report', due: T, done: true }]), at(1020, [{ id: 'a', text: 'Report', due: T, time: 1020 }])], [['2 due today'], [], ['Report']]);
+  const a = checkActions([{ type: 'add_dump', text: 'Report', due: '2027-01-01', time: '17:00', star: true, steps: ['Outline'] }, { type: 'change_dump', id: 'd', set: { due: null, star: false } }, { type: 'change_dump', id: 'd', set: { due: 'soon' } }], { events: new Map(), dump: new Set(['d']) });
+  assert.deepEqual([a.actions[0].item.due, a.actions[0].item.time, a.actions[0].item.star, a.actions[0].item.steps, a.actions[1].set, a.problems.length], ['2027-01-01', 1020, true, [{ t: 'Outline', done: false }], { due: null, star: false }, 1]);
+});

@@ -1,7 +1,7 @@
 // The colour of a day, and the wall of them.
 import { closeSheet, embers, fill, h, icon, sheet, toast } from './ui.js';
 import { all, settings, undoable } from './store.js';
-import { dayOf, setDay } from './plan.js';
+import { dayCount, dayOf, setDay } from './plan.js';
 import { addDays, dayLabel, DAY_NAMES, daysInMonth, diffDays, dow, today, makeDate, MONTHS, parts } from './time.js';
 import { MOODS } from './tags.js';
 import { hideTip, showTip } from './charts.js';
@@ -18,8 +18,9 @@ export function colorDay(date, mood, from) {
 export function drawMood() {
   const el = document.querySelector('#mood');
   if (!el) return;
-  const d = today(), now = dayOf(d)?.mood;
-  fill(el, h('span', {}, now ? MOODS[now].name : 'Today'), Object.entries(MOODS).map(([k, m]) => h('button', { style: { '--c': m.color }, 'aria-pressed': String(now === k), 'aria-label': `Today was ${m.name.toLowerCase()}`, title: m.name, onclick: (e) => colorDay(d, k, e.currentTarget) }, h('i'))));
+  const d = today(), now = dayOf(d)?.mood, c = nav.at === 'today' && dayCount(), how = c && (c.all ? `${c.done} of ${c.all} done today` : 'Nothing asked of today');
+  fill(el, c && [h('button.piebtn', { 'aria-label': how, title: how, onclick: () => toast(`${how}.`) }, h('span.pie', { style: { '--p': c.all ? c.done / c.all : 0 } })), h('button.pen', { 'aria-label': 'Edit this page', title: 'Edit this page', 'aria-pressed': String(Boolean(nav.editing)), onclick: () => nav.edit?.() }, icon('pencil'))],
+    Object.entries(MOODS).map(([k, m]) => h('button', { style: { '--c': m.color }, 'aria-pressed': String(now === k), 'aria-label': `Today was ${m.name.toLowerCase()}`, title: m.name, onclick: (e) => colorDay(d, k, e.currentTarget) }, h('i'))));
 }
 export function openDay(date) {
   const day = dayOf(date), note = h('textarea', { rows: 3, maxLength: 300, placeholder: 'One line about it, if you want', 'aria-label': 'One line about the day' });

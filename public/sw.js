@@ -1,10 +1,10 @@
 // Lets Pace open with no internet and receive nudges when it is closed.
 // VERSION is a fingerprint of every file below. `npm run stamp` refreshes it, and a
 // test fails if it is stale: without a new one, devices keep the old Pace.
-const VERSION = 'fd56e3828b';
+const VERSION = '7c4abb906f';
 const CACHE = `pace-${VERSION}`;
 const SHELL = ['/', '/app.css', '/manifest.webmanifest', '/fonts/instrument-sans.woff2', '/fonts/doto.woff2', '/fonts/fraunces.woff2', '/fonts/fraunces-italic.woff2', '/icons/icon.svg', '/icons/icon-192.png', '/icons/badge.png',
-  ...['actions', 'alarms', 'blocks', 'calendar', 'charts', 'colors', 'event', 'focus', 'gate', 'goals', 'graph', 'habits', 'hands', 'home', 'ics', 'insights', 'main', 'mini', 'nav', 'notes', 'nudge', 'parse', 'peak', 'plan', 'quotes', 'ring', 'scene', 'series', 'settings', 'store', 'tags', 'talk', 'time', 'today', 'trial', 'ui', 'widgets', 'year'].map((n) => `/js/${n}.js`)];
+  ...['actions', 'alarms', 'blocks', 'calendar', 'charts', 'colors', 'event', 'focus', 'gate', 'goals', 'graph', 'habits', 'hands', 'home', 'ics', 'insights', 'main', 'mini', 'nav', 'notes', 'nudge', 'parse', 'peak', 'plan', 'quotes', 'ring', 'scene', 'series', 'settings', 'store', 'tags', 'talk', 'tasks', 'time', 'today', 'todo', 'trial', 'ui', 'widgets', 'year'].map((n) => `/js/${n}.js`)];
 
 // All files arrive together or not at all, so versions never mix.
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });

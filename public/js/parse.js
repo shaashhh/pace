@@ -190,6 +190,7 @@ function quickly(s, t) {
   if ((m = /^(?:today|it|the day) (?:was|is|went) (?:a |an |really |pretty |kinda |so )*(good|great|nice|amazing|ok|okay|fine|meh|ehh?|so-?so|average|alright|bad|awful|rough|terrible|shit)\b/i.exec(s)))
     return { type: 'set_day', date: t, mood: /^(good|great|nice|amazing)/i.test(m[1]) ? 'good' : /^(bad|awful|rough|terrible|shit)/i.test(m[1]) ? 'bad' : 'ok' };
   if ((m = /^(?:new |add (?:a )?)?habit[:,\-]? +(.{2,})$/i.exec(s))) return { type: 'add_habit', name: m[1][0].toUpperCase() + m[1].slice(1) };
+  if ((m = /^(?:to-?do|task)[:,\-] *(.{2,})$/i.exec(s))) { const [a] = readText(m[1], t); return a?.type === 'add_event' ? { type: 'add_dump', text: a.title, due: a.date, time: a.start, repeat: a.repeat } : { type: 'add_dump', text: m[1][0].toUpperCase() + m[1].slice(1) }; }
   if ((m = /^note[:,\-] *(.{2,})$/is.exec(s))) return { type: 'add_note', title: '', body: m[1] };
   if ((m = /^priority[:,\-]? +(.{2,})$/i.exec(s))) return { type: 'add_node', title: m[1][0].toUpperCase() + m[1].slice(1), weight: 3 };
   return null;

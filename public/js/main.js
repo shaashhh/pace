@@ -17,6 +17,7 @@ import { checkRing } from './ring.js';
 import './habits.js';
 import './graph.js';
 import './notes.js';
+import './todo.js';
 import './insights.js';
 import { nav, drawWindow, openWindow, WINDOWS } from './nav.js';
 import { paintHour, paintPeak } from './peak.js';
@@ -99,7 +100,7 @@ async function main() {
     await gate(status);
   }
   shell();
-  nav.changed = drawSky;
+  nav.changed = () => { drawSky(); drawMood(); };
   $('#stage').addEventListener('scroll', (e) => document.documentElement.style.setProperty('--scroll', Math.min(460, Math.round(e.currentTarget.scrollTop))), { passive: true });
   watch(draw);
   const last_ = localStorage.getItem('pace-window');

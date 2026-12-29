@@ -119,7 +119,7 @@ function one(a, ctx) {
     case 'add_dump': {
       const text = str(a.text ?? a.title, 500);
       if (!text) throw 'a dump item was empty';
-      return { type: 'add_dump', item: { text, minutes: minutes(a.minutes), step: str(a.first_step, 200), tag: TAGS[a.tag] ? a.tag : guessTag(text), ...(a.today === true ? { today: true } : {}) } };
+      return { type: 'add_dump', item: { text, minutes: minutes(a.minutes), step: str(a.first_step, 200), tag: TAGS[a.tag] ? a.tag : guessTag(text), ...(a.today === true ? { today: true } : {}), ...(isDate(a.due) ? { due: a.due, ...(a.time ? { time: clockTime(a.time) } : {}), ...(cleanRepeat(a.repeat) ? { repeat: cleanRepeat(a.repeat) } : {}) } : {}), ...(a.star === true ? { star: true } : {}), ...(steps(a.steps).length ? { steps: steps(a.steps).map(({ t, done }) => ({ t, done })) } : {}) } };
     }
     case 'change_dump': {
       if (!ctx.dump.has(a.id)) throw 'tried to change a dump item that does not exist';
@@ -128,6 +128,10 @@ function one(a, ctx) {
       if (minutes(s.minutes)) set.minutes = minutes(s.minutes);
       if (typeof s.first_step === 'string') set.step = str(s.first_step, 200);
       if (typeof s.done === 'boolean') set.done = s.done;
+      if ('due' in s) { if (s.due != null && !isDate(s.due)) throw 'a due date is not valid'; set.due = s.due ?? null; }
+      if ('time' in s) set.time = s.time ? clockTime(s.time) : null;
+      for (const k of ['star', 'today']) if (typeof s[k] === 'boolean') set[k] = s[k];
+      if (TAGS[s.tag]) set.tag = s.tag;
       if (!Object.keys(set).length) throw 'a change had nothing in it';
       return { type: 'change_dump', id: a.id, set };
     }

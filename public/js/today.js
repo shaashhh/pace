@@ -1,11 +1,10 @@
 // The front room. You decide what stands in it.
 import { $, closeSheet, fill, h, icon, narrow, reduced, sheet, toast } from './ui.js';
 import { setSettings, settings, undoable } from './store.js';
-import { dayCount } from './plan.js';
+import { drawMood } from './year.js';
 import { nextQuote } from './quotes.js';
-import { clock, dayLabel, DAY_NAMES, dow, today, MONTHS, nowMin, parts } from './time.js';
-import { register } from './nav.js';
-import { nextAlarm, openAlarms } from './ring.js';
+import { clock, DAY_NAMES, dow, today, MONTHS, nowMin, parts } from './time.js';
+import { nav, register } from './nav.js';
 import { BLOCKS, DEFAULT, layout } from './blocks.js';
 
 const SIZES = [12, 15, 20, 30, 40, 60], PARTS = [['now', 'Now'], ['habits', 'Habits'], ['body', 'Body'], ['good', 'Good']];
@@ -30,11 +29,11 @@ function drawQuote(now = false) {
 }
 function part(k) { el.root.dataset.part = k; localStorage.setItem('pace-part', k); el.tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.part === k))); }
 function mount(root) {
-  made.clear();
-  el = { root, hi: h('div'), quote: h('button.lockin', { 'aria-label': 'Another quote', onclick: () => drawQuote(true) }), head: h('header.hello'), pills: h('div.pills'), pad: h('div.sheetpad'), tabs: h('div.ptabs', { role: 'group', 'aria-label': 'Show' }, PARTS.map(([k, t]) => h('button', { 'data-part': k, onclick: () => part(k) }, t))) };
+  made.clear(); nav.edit = () => edit(!editing);
+  el = { root, hi: h('div'), quote: h('button.lockin', { 'aria-label': 'Another quote', onclick: () => drawQuote(true) }), head: h('header.hello'), pad: h('div.sheetpad'), tabs: h('div.ptabs', { role: 'group', 'aria-label': 'Show' }, PARTS.map(([k, t]) => h('button', { 'data-part': k, onclick: () => part(k) }, t))) };
   el.head.append(el.hi, el.quote); quote = null;
   el.pad.append(el.tabs);
-  root.append(h('div.today', {}, h('div.hero-room', {}, el.head, el.pills), el.pad));
+  root.append(h('div.today', {}, h('div.hero-room', {}, el.head), el.pad));
   part(localStorage.getItem('pace-part') || 'now');
 }
 function wrap(id) {
@@ -49,11 +48,9 @@ function size(id, d) { save(layout().map((x) => (x.id === id ? { ...x, w: SIZES[
 
 function draw() {
   if (!el.head) return;
-  const t = today(), p = parts(t), name = settings().name, c = dayCount(), alarm = nextAlarm();
-  fill(el.hi, h('p.eyebrow', {}, `${DAY_NAMES[dow(t)]} ${p.d} ${MONTHS[p.m - 1]}`, h('span', {}, clock(nowMin()))), h('h1', {}, `${greet()}${name ? ',' : '.'}`, name && h('br'), name && `${name}.`));
+  const t = today(), p = parts(t), name = settings().name;
+  fill(el.hi, h('p.eyebrow', {}, `${narrow() ? DAY_NAMES[dow(t)].slice(0, 3) : DAY_NAMES[dow(t)]} ${p.d} ${MONTHS[p.m - 1]}`, h('span', {}, clock(nowMin()))), h('h1', {}, `${greet()}${name ? ',' : '.'}`, name && h('br'), name && `${name}.`));
   drawQuote();
-  fill(el.pills, h('div.pill1', {}, h('i.pie', { style: { '--p': c.all ? c.done / c.all : 0 } }), h('b', {}, `${c.done} of ${c.all}`), h('span', {}, c.all && c.done === c.all ? 'summit' : 'done today')),
-    h('button.pill1', { onclick: openAlarms }, '⏰', alarm ? [h('b', {}, clock(alarm.time)), h('span', {}, alarm.date === today() ? alarm.title : dayLabel(alarm.date))] : h('span', {}, 'Alarms')), h('button.pill1.tune', { 'aria-label': 'Edit this page', 'aria-pressed': String(editing), onclick: () => edit(!editing) }, icon('pencil'), h('span', {}, 'Edit page')));
   const home = layout(), want = new Set(home.map((x) => x.id));
   for (const [id, w] of made) if (!want.has(id)) { w.remove(); made.delete(id); }
   let before = el.tabs;
@@ -68,7 +65,7 @@ function draw() {
 
 /* ---------- making it yours ---------- */
 function edit(on) {
-  editing = on; el.root.classList.toggle('editing', on); $('.shelfbar')?.remove();
+  editing = nav.editing = on; drawMood(); el.root.classList.toggle('editing', on); $('.shelfbar')?.remove();
   if (on) document.body.append(h('div.shelfbar', { role: 'toolbar', 'aria-label': 'Edit page' }, h('span', {}, narrow() ? 'Drag by the handle' : 'Drag to move, pull the right edge to resize'), h('button.primary', { onclick: shelf }, icon('plus'), 'Widgets'), h('button', { onclick: () => save(DEFAULT.map((x) => ({ ...x })), 'Back to how it came.') }, 'Reset'), h('button', { onclick: () => edit(false) }, 'Done')));
   draw();
 }
@@ -110,4 +107,4 @@ function pull(e, w, id) { // the right edge: snaps to the widths that fit
   const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); w.classList.remove('carried'); if (now !== layout().find((x) => x.id === id)?.w) save(layout().map((x) => (x.id === id ? { ...x, w: now } : x)), 'Resized.'); };
   addEventListener('pointermove', move); addEventListener('pointerup', up);
 }
-register('today', { mount, draw, leave: () => { editing = false; $('.shelfbar')?.remove(); made.clear(); el = {}; } });
+register('today', { mount, draw, leave: () => { editing = nav.editing = false; nav.edit = null; $('.shelfbar')?.remove(); made.clear(); el = {}; } });
