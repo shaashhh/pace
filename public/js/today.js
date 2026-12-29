@@ -1,7 +1,7 @@
 // The front room. You decide what stands in it.
 import { $, closeSheet, fill, h, icon, narrow, reduced, sheet, toast } from './ui.js';
 import { setSettings, settings, undoable } from './store.js';
-import { climbed, dayCount, voice } from './plan.js';
+import { dayCount, voice } from './plan.js';
 import { clock, dayLabel, DAY_NAMES, dow, today, MONTHS, nowMin, parts } from './time.js';
 import { register } from './nav.js';
 import { nextAlarm, openAlarms } from './ring.js';
@@ -32,9 +32,9 @@ function size(id, d) { save(layout().map((x) => (x.id === id ? { ...x, w: SIZES[
 
 function draw() {
   if (!el.head) return;
-  const t = today(), p = parts(t), name = settings().name, c = dayCount(), up = climbed(), alarm = nextAlarm();
+  const t = today(), p = parts(t), name = settings().name, c = dayCount(), alarm = nextAlarm();
   fill(el.head, h('p.eyebrow', {}, `${DAY_NAMES[dow(t)]} ${p.d} ${MONTHS[p.m - 1]}`, h('span', {}, clock(nowMin()))), h('h1', {}, `${greet()}${name ? ',' : '.'}`, name && h('br'), name && `${name}.`), h('p.voice', {}, voice()));
-  fill(el.pills, h('div.pill1.climbed', { title: `Next: ${up.next[1]}, ${up.next[0].toLocaleString('en-IN')} m` }, '⛰️', h('b', {}, `${up.m.toLocaleString('en-IN')} m`), h('span', {}, up.past ? `past ${up.past[1]}` : `to ${up.next[1]}: ${(up.next[0] - up.m).toLocaleString('en-IN')} m`)), h('div.pill1', {}, h('i.pie', { style: { '--p': c.all ? c.done / c.all : 0 } }), h('b', {}, `${c.done} of ${c.all}`), h('span', {}, c.all && c.done === c.all ? 'summit' : 'done today')),
+  fill(el.pills, h('div.pill1', {}, h('i.pie', { style: { '--p': c.all ? c.done / c.all : 0 } }), h('b', {}, `${c.done} of ${c.all}`), h('span', {}, c.all && c.done === c.all ? 'summit' : 'done today')),
     h('button.pill1', { onclick: openAlarms }, '⏰', alarm ? [h('b', {}, clock(alarm.time)), h('span', {}, alarm.date === today() ? alarm.title : dayLabel(alarm.date))] : h('span', {}, 'Alarms')), h('button.pill1.tune', { 'aria-label': 'Edit this page', 'aria-pressed': String(editing), onclick: () => edit(!editing) }, icon('pencil'), h('span', {}, 'Edit page')));
   const home = layout(), want = new Set(home.map((x) => x.id));
   for (const [id, w] of made) if (!want.has(id)) { w.remove(); made.delete(id); }
