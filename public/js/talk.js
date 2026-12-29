@@ -5,7 +5,7 @@ import { addLearned, context, count, firstStep, getUp, goToBed, honest, logOf, s
 import { clock, dayLabel, DAY_NAMES, feltDay, length, nowMin, span, today } from './time.js';
 import { MOODS, TAGS } from './tags.js';
 import { nav, openWindow, register } from './nav.js';
-import { readText } from './parse.js';
+import { plain, readText, sure } from './parse.js';
 import { checkActions } from './actions.js';
 import { onlyOn } from './alarms.js';
 import { go, place } from './calendar.js';
@@ -110,7 +110,7 @@ export async function send(text) {
   try {
     await sync(); // the server checks ids against its own copy
     const out = await api('chat', { messages: messages().slice(-14).map((m) => ({ role: m.who, text: m.text + (m.actions?.length ? `\n[proposed ${m.actions.length} change(s); they ${m.status === 'done' ? 'accepted' : 'did not accept'}]` : '') })), context: context() });
-    if (mine === turn) answer(out.reply, out.actions, out.problems);
+    if (mine === turn) answer(out.reply, out.actions, out.problems, out.by);
   } catch (e) {
     if (mine !== turn) return;
     if (e.code === 'ai_off') setAi(false);
@@ -124,27 +124,29 @@ function skip() {
   drawTalk();
 }
 
-function answer(reply, actions, problems = []) {
+function answer(reply, actions, problems = [], by = '') {
   if (problems.length) reply += `\n(I couldn't use ${problems.length} part${problems.length > 1 ? 's' : ''} of that. Check nothing is missing.)`;
   if (actions.length && actions.every((a) => QUIET.has(a.type))) {
     const undo = undoable(() => { apply(actions); });
-    say('pace', reply || 'Kept.');
+    say('pace', reply || 'Kept.', { by });
     return toast(actions.length > 1 ? `${actions.length} kept.` : { add_dump: 'Kept in Dump.', add_note: 'Kept in Notes.', tick_habit: 'Ticked.', set_day: 'Coloured.', log: 'Logged.', sleep: 'Noted.', tick_step: 'Step done.', add_joy: 'In the jar.', add_learned: 'Kept. I will ask you again.' }[actions[0].type], undo);
   }
-  say('pace', reply || (actions.length ? 'Like this?' : 'Nothing to change.'), actions.length ? { actions, status: 'pending' } : {});
+  say('pace', reply || (actions.length ? 'Like this?' : 'Nothing to change.'), { by, ...(actions.length ? { actions, status: 'pending' } : {}) });
   const first = actions.map((a) => a.event?.date ?? a.set?.date ?? a.on).filter(Boolean).sort()[0];
   if (first && nav.at !== 'talk') go(first);
 }
 
+const BACKUP = 'Backup reader, not an AI';
 /** No AI, or it is down: read plain sentences on the device. */
 function offline(text, why) {
-  const note = why ? `${why} ` : '';
-  if (/\?\s*$|^(?:what|how|why|when|should|can|could|help|move|cancel|delete|remove)\b/i.test(text))
-    return say('pace', `${note}${why ? 'I can still add things if you write them plainly, like "yoga 4-5pm tuesday".' : 'No AI is connected, so I can only add things, like "yoga 4-5pm tuesday". Connect one in Settings and I can answer that.'}`);
-  const { actions } = checkActions(readText(text, today(), nowMin()), { events: new Map(), dump: new Map() });
+  const note = why ? `${why} ` : '', by = BACKUP;
+  if (/\?\s*$/.test(text) && !/^(?:can|could|will) you\b/i.test(text) || /^(?:what|how|why|when|should|can|could|help|move|cancel|delete|remove|skip|shift|change|reschedule|push|swap)\b/i.test(plain(text)))
+    return say('pace', `${note}${why ? 'I can still add things if you write them plainly, like "yoga 4-5pm tuesday".' : 'No AI is connected, so I can only add things, like "yoga 4-5pm tuesday". Connect one in Settings and I can answer that.'}`, { by });
+  const { actions, problems } = checkActions(readText(text, today(), nowMin()), { events: new Map(), dump: new Map() });
   actions.filter((a) => a.type === 'set_day').forEach((a) => { a.date = feltDay(); });
-  if (!actions.length) return say('pace', `${note}I couldn't read that. Try "yoga 4-5pm tuesday".`);
-  answer(note + (actions.every((a) => a.type === 'add_dump') ? 'Kept. It has no time yet.' : actions.every((a) => QUIET.has(a.type)) ? 'Kept.' : 'I read it as this. Right?'), actions);
+  if (!actions.length) return say('pace', `${note}I couldn't read that. Try "yoga 4-5pm tuesday".`, { by });
+  if (problems.length || !sure(text, actions)) return say('pace', `${note}I'm not sure I'd get that right, so I haven't guessed. One plan at a time works, like "yoga every mon, wed and fri 6-7pm".`, { by });
+  answer(note + (actions.every((a) => a.type === 'add_dump') ? 'Kept. It has no time yet.' : actions.every((a) => QUIET.has(a.type)) ? 'Kept.' : 'I read it as this. Right?'), actions, [], by);
 }
 
 /* ---------- drawing ---------- */
@@ -234,7 +236,7 @@ export function drawTalk() {
   const list = messages().slice(-60);
   fill(box, ...(list.length || thinking ? [] : [h('div.empty', {}, h('p', {}, 'Say it how you would text it.'),
     ['yoga 4-5pm every tuesday this month', 'team meet at 8 pm tomorrow', 'habit: read 2 pages', 'what should i do right now?'].map((s) => h('button.sample', { onclick: () => { $('#say').value = s; $('#say').focus(); } }, s)))]),
-  ...list.map((m) => h('div.msg', { class: m.who }, h('p', {}, m.text), m.actions?.length > 0 && proposal(m))),
+  ...list.map((m) => h('div.msg', { class: m.who }, h('p', {}, m.text), m.actions?.length > 0 && proposal(m), m.by && h('small.by', {}, m.by))),
   thinking ? h('div.msg.pace', {}, h('p.walk', { 'aria-label': 'Thinking' }, h('i'), h('i'), h('i')), slow && h('p.dim', {}, 'The AI is slow today. ', h('button.link', { onclick: skip }, "Don't wait, read it yourself"))) : '');
   box.scrollTop = box.scrollHeight;
 }

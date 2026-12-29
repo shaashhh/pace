@@ -6,11 +6,15 @@ import { setAi } from './talk.js';
 import { openAlarms } from './ring.js';
 import { KINDS } from './tags.js';
 
-const PROVIDERS = {
-  gemini: ['Google Gemini', 'Free. Get a key at aistudio.google.com, "Get API key". Google may use free-tier messages to improve its products.'],
-  openai: ['Any other (OpenAI format)', 'OpenAI, Groq, OpenRouter, Mistral and most others. They give you an address, a model name and a key.'],
-  claude: ['Claude API', 'Paid by use, separate from a Claude subscription. Get a key at platform.claude.com.'],
+/** What to choose from when adding an AI. The known ones fill in their own address and models. */
+const AIS = {
+  groq: { name: 'Groq', provider: 'openai', url: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b, qwen/qwen3.8-27b', about: 'Free and fast. Get a key at console.groq.com. If the first model is out, I use the second.' },
+  gemini: { name: 'Google Gemini', provider: 'gemini', about: 'Free. Get a key at aistudio.google.com, "Get API key". Google may use free-tier messages to improve its products.' },
+  openrouter: { name: 'OpenRouter', provider: 'openai', url: 'https://openrouter.ai/api/v1', about: 'One key for many models. Free ones end in ":free". Copy the model name from openrouter.ai.' },
+  claude: { name: 'Claude API', provider: 'claude', about: 'Paid by use, separate from a Claude subscription. Get a key at platform.claude.com.' },
+  other: { name: 'Any other (OpenAI format)', provider: 'openai', about: 'Most others work. They give you an address, a model name and a key.' },
 };
+const kindOf = (c) => (c.provider !== 'openai' ? c.provider : Object.keys(AIS).find((k) => AIS[k].url === c.baseUrl) ?? 'other');
 
 const section = (title, ...kids) => h('section', {}, h('h3', {}, title), ...kids);
 
@@ -41,25 +45,63 @@ export async function openSettings() {
   try { drawAi(ai, await api('ai')); } catch (e) { ai.replaceChildren(h('p.error', {}, e.message)); }
 }
 
-function drawAi(box, c, editing = !c.connected) {
+/** The AIs in the order they are asked: the first answers, the rest step in when it can't. */
+function drawAi(box, c) {
   setAi(c.connected);
-  if (!editing) {
-    return box.replaceChildren(h('p', {}, `Connected to ${PROVIDERS[c.provider][0]}${c.model ? `, ${c.model}` : ''}. Key ends in ${c.keyEnd}.`),
-      h('div.row', {}, h('button', { onclick: () => drawAi(box, c, true) }, 'Change'), h('button.link.warn', { onclick: async () => { try { drawAi(box, await api('ai', { provider: 'off' })); } catch (e) { toast(e.message); } } }, 'Disconnect')));
-  }
-  const provider = h('select', { 'aria-label': 'AI', onchange: () => shape() }, Object.entries(PROVIDERS).map(([k, [n]]) => h('option', { value: k, selected: c.provider === k }, n)));
+  if (!c.connected) return editAi(box, c);
+  const change = async (body, said) => { try { drawAi(box, await api('ai', body)); toast(said); } catch (e) { toast(e.message); } };
+  box.replaceChildren(h('p.dim', {}, c.list.length > 1 ? 'I ask the first one. When it fails or hits its limit, the next steps in.' : 'Add a second one and it steps in when this one hits its limit.'),
+    h('ol.ais', {}, c.list.map((x, i) => {
+      const out = h('div.score', { hidden: true, 'aria-live': 'polite' });
+      return h('li', {}, h('div', {}, h('b', {}, x.name), h('small.dim', {}, `${x.using.join(', ')}. Key ends in ${x.keyEnd}.`)),
+        h('div.mini', {}, i > 0 && h('button.link', { onclick: () => change({ action: 'first', id: x.id }, `${x.name} goes first.`) }, 'Ask first'),
+          h('button.link', { onclick: (e) => testAi(x, out, e.currentTarget) }, 'Test my AI'), h('button.link', { onclick: () => editAi(box, c, x) }, 'Change'),
+          h('button.link.warn', { onclick: () => change({ action: 'remove', id: x.id }, `${x.name} is gone. So is its key.`) }, 'Remove')), out);
+    })), h('div.row', {}, h('button', { onclick: () => editAi(box, c) }, icon('plus'), 'Add another AI')));
+}
+
+function editAi(box, c, x = null) {
+  const have = c.list.map(kindOf), start = x ? kindOf(x) : Object.keys(AIS).find((k) => !have.includes(k)) ?? 'other';
+  const kind = h('select', { 'aria-label': 'AI', onchange: () => shape(true) }, Object.entries(AIS).map(([k, a]) => h('option', { value: k, selected: k === start }, a.name)));
   // Not a password box: browsers would fill it with the Pace passphrase.
-  const key = h('input.secret', { type: 'text', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', placeholder: c.connected ? 'Leave empty to keep the current key' : 'Paste the key', 'aria-label': 'API key' });
-  const model = h('input', { value: c.model ?? '', autocomplete: 'off', 'aria-label': 'Model', placeholder: 'Model' }), url = h('input', { value: c.baseUrl ?? '', placeholder: 'https://api.example.com/v1', 'aria-label': 'Address' });
+  const key = h('input.secret', { type: 'text', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', placeholder: x ? 'Leave empty to keep the current key' : 'Paste the key', 'aria-label': 'API key' });
+  const model = h('input', { value: x?.model ?? '', autocomplete: 'off', 'aria-label': 'Model' }), url = h('input', { value: x?.baseUrl ?? '', placeholder: 'https://api.example.com/v1', 'aria-label': 'Address' });
   const about = h('p.dim'), err = h('p.error', { hidden: true }), btn = h('button.primary', {}, 'Connect');
-  const shape = () => { about.textContent = PROVIDERS[provider.value][1]; url.hidden = provider.value !== 'openai'; model.placeholder = provider.value === 'openai' ? 'Model name' : 'Model (leave empty, I pick a good one)'; };
-  shape();
+  const shape = (fresh) => {
+    const a = AIS[kind.value];
+    about.textContent = a.about; url.hidden = kind.value !== 'other'; model.placeholder = a.provider === 'openai' ? 'Model name' : 'Model (leave empty, I pick a good one)';
+    if (fresh) { url.value = a.url ?? ''; model.value = a.model ?? ''; }
+  };
+  shape(!x);
   box.replaceChildren(h('form.stack', { onsubmit: async (e) => {
     e.preventDefault();
     btn.disabled = true; btn.textContent = 'Testing the key'; err.hidden = true;
-    try { drawAi(box, await api('ai', { provider: provider.value, key: key.value, model: model.value, baseUrl: url.value })); toast('Connected. Talk to me.'); }
-    catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Connect'; }
-  } }, provider, about, url, key, model, err, h('div.row', {}, btn)));
+    try { drawAi(box, await api('ai', { id: x?.id, provider: AIS[kind.value].provider, key: key.value, model: model.value, baseUrl: url.value })); toast('Connected. Talk to me.'); }
+    catch (z) { err.textContent = z.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Connect'; }
+  } }, kind, about, url, key, model, err, h('div.row', {}, btn, c.connected && h('button', { type: 'button', onclick: () => drawAi(box, c) }, 'Back'))));
+}
+
+/** Eighteen messy sentences, six at a time, on a pretend calendar. */
+async function testAi(x, out, btn) {
+  const parts = 3, all = [], say = (t) => out.replaceChildren(h('p.dim', {}, t));
+  let ms = 0, model = '', waits = 0;
+  btn.disabled = true; out.hidden = false;
+  try {
+    for (let part = 0; part < parts; part++) {
+      say(`Asking ${x.name}, ${part * 6} of 18 sentences done. Nothing goes on your calendar.`);
+      try { const r = await api('ai/trial', { id: x.id, part }); all.push(...r.results); ms += r.ms; model = r.model; }
+      catch (e) { // free plans allow only so much a minute
+        if (!['ai_limit', 'ai_down'].includes(e.code) || waits++ >= 3) throw e;
+        say(`${e.message} Free plans have a limit each minute, so I try again in one. Keep this open.`);
+        await new Promise((ok) => setTimeout(ok, 61000)); part--;
+        if (!out.isConnected) return;
+      }
+    }
+    const right = all.filter((r) => r.ok).length, wrong = all.filter((r) => !r.ok);
+    out.replaceChildren(h('p', {}, h('b', {}, `${right} of ${all.length} right`), h('span.dim', {}, `, ${model}, about ${Math.max(1, Math.round(ms / parts / 1000))} s an answer`)),
+      wrong.length ? h('ul', {}, wrong.map((r) => h('li', {}, r.say))) : h('p.dim', {}, 'Nothing got past it.'));
+  } catch (e) { out.replaceChildren(h('p.error', {}, `${e.message}${all.length ? ` It had ${all.filter((r) => r.ok).length} of ${all.length} right by then.` : ''}`)); }
+  finally { btn.disabled = false; }
 }
 
 async function drawPush(box) {

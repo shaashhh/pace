@@ -22,6 +22,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-h
 :focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
 .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .dim { color: var(--soft); }
+.msg .by { display: block; margin-top: 5px; font-size: 12px; color: var(--soft); opacity: .8; }
+.ais { list-style: none; padding: 0; margin: 10px 0 14px; display: grid; gap: 8px; } .ais > li { padding: 12px 14px; border-radius: 16px; background: rgb(255 255 255 / .04); display: grid; gap: 6px; } .ais > li small { display: block; overflow-wrap: anywhere; } .ais .mini { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.score ul { margin: 6px 0 0; padding-left: 18px; color: var(--soft); font-size: 14px; }
 .error { color: var(--warn); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; display: inline-block; }
 .scroll, #thread, dialog { scrollbar-width: thin; scrollbar-color: #2b2b2e transparent; }

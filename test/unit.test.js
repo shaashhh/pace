@@ -99,7 +99,7 @@ test('nudges: at the start for your own blocks, early for exams, once each', asy
 
 test('picks the newest free Gemini model, with a spare', async () => {
   const { pickGemini, readJson } = await import('../src/ai.js');
-  assert.deepEqual(pickGemini(['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.8-flash-tts', 'gemini-3.5-flash-lite', 'gemini-3.8-pro']), ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash']);
+  assert.deepEqual(pickGemini(['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.8-flash-tts', 'gemini-3.5-flash-lite', 'gemini-3.8-pro']), ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-3.5-flash-lite']);
   assert.deepEqual(readJson('Sure!\n```json\n{"reply":"a"}\n```'), { reply: 'a' });
   assert.equal(readJson('no'), null);
 });
@@ -143,13 +143,19 @@ test('nudges: custom warnings, all-day events, habits, the evening question', as
   assert.deepEqual(kinds({ min: 1320, days: [{ id: `d-${t}`, mood: 'ok' }] }), []);
 });
 
-test('a slow or broken model does not hold things up', async () => {
-  const { firstOf } = await import('../src/ai.js');
-  const wait = (ms, v, fail) => new Promise((ok, no) => setTimeout(() => (fail ? no(Object.assign(new Error(v), { code: v })) : ok(v)), ms));
-  assert.equal(await firstOf(['slow', 'quick'], (m) => (m === 'slow' ? wait(400, 'slow') : wait(10, 'quick')), 30), 'quick');
-  assert.equal(await firstOf(['a', 'b'], (m) => (m === 'a' ? wait(5, 'ai_down', true) : wait(5, 'b')), 5000), 'b');
-  await assert.rejects(firstOf(['a', 'b'], (m) => wait(5, m === 'a' ? 'ai_limit' : 'ai_down', true), 5000), { code: 'ai_limit' });
-  await assert.rejects(firstOf(['a', 'b'], () => wait(5, 'ai_key', true), 5000), { code: 'ai_key' });
+test('the AIs are asked in order, and one at its limit is left alone for a while', async () => {
+  const { askInTurn, buildSystem } = await import('../src/ai.js'), { Oops } = await import('../src/db.js');
+  const list = [{ id: 'g', provider: 'openai', baseUrl: 'https://api.groq.com/openai/v1', model: 'big, small', key: 'k' }, { id: 'm', provider: 'gemini', auto: ['flash'], key: 'k' }], log = [];
+  let bad = {};
+  const run = async (c, model) => { log.push(model); if (bad[model]) throw Object.assign(new Oops(502, 'has hit its limit for now', bad[model]), { rest: bad[model] === 'ai_limit' ? 45000 : 0 }); return 'x'; };
+  assert.deepEqual([(await askInTurn(list, '', [], run, 0)).by, log.splice(0)], ['Groq', ['big']]);
+  bad = { big: 'ai_limit', small: 'ai_down' };
+  const r = await askInTurn(list, '', [], run, 1000); assert.deepEqual([r.by, r.model, log.splice(0)], ['Gemini', 'flash', ['big', 'small', 'flash']]);
+  bad = {}; assert.equal((await askInTurn(list, '', [], run, 2000)).model, 'small'); assert.equal((await askInTurn(list, '', [], run, 60000)).model, 'big');
+  bad = { big: 'ai_limit', small: 'ai_down', flash: 'ai_key' };
+  await assert.rejects(askInTurn(list, '', [], run, 200000), (e) => e.code === 'ai_limit' && /^Groq has .*Gemini /.test(e.message));
+  await assert.rejects(askInTurn(list, '', [], async () => { throw new TypeError('bug'); }, 900000), TypeError);
+  const size = buildSystem({ today: '2026-12-29' }).length / 4; assert.ok(size < 2600, `the instructions grew to about ${Math.round(size)} tokens; free plans count them`);
 });
 
 test('the app is stamped and lists every file (run `npm run stamp` if this fails)', async () => {
@@ -231,4 +237,21 @@ test('calendar files from Google come in, and go out again', async () => {
   assert.deepEqual([a.data.title, a.data.date, a.data.start, a.data.dur, a.data.repeat, a.data.except, a.data.notes], ['Thermo lecture, room 402', '2027-01-11', 540, 60, { freq: 'weekly', interval: 1, days: [1, 3], until: '2027-01-20' }, ['2027-01-13'], 'Bring notes\nand pen']);
   assert.deepEqual([b.data.start, b.data.days], [null, 3]); assert.equal(readIcs(file)[0].id, a.id); assert.match(a.id, /^[\w-]{1,64}$/);
   const again = readIcs(writeIcs([{ ...a.data, id: 'x' }, { ...b.data, id: 'y' }])); assert.deepEqual(again.map((x) => [x.data.title, x.data.date, x.data.start, x.data.dur, x.data.days, x.data.repeat, x.data.except]), [a, b].map((x) => [x.data.title, x.data.date, x.data.start, x.data.dur, x.data.days, x.data.repeat, x.data.except]));
+});
+
+test('the backup reader gets all fifteen messy sentences right', async () => {
+  const { TRIAL, NOW, grade } = await import('../public/js/trial.js');
+  const bad = TRIAL.filter((c) => !c.ai).filter((c) => { const r = checkActions(readText(c.say, NOW.today, NOW.min), ctx).actions; return !grade([c], r)[0].ok || r.length !== c.want.length; });
+  assert.deepEqual(bad.map((c) => `${c.say} -> ${JSON.stringify(readText(c.say, NOW.today, NOW.min).map((a) => [a.title, a.date, a.start, a.end, a.repeat]))}`), []);
+});
+
+test('the backup reader says so when it is not sure', async () => {
+  const { sure } = await import('../public/js/parse.js');
+  const ok = (s) => { const a = checkActions(readText(s, '2026-12-29', 700), ctx).actions; return a.length > 0 && sure(s, a); }; // checked first, as talk.js does
+  for (const s of ['gym 3 times a week at 6pm', 'gym every day except sunday 6pm', 'skip gym this friday', 'gym twice a week', 'gym monday or tuesday 6pm', 'move my lab from 3pm to 5pm on thursday', 'swimming on alternate days from 6 to 7pm']) assert.equal(ok(s), false, s);
+  for (const s of ['gym 7-8pm every mon wed fri till end of jan, dinner with friends saturday 8pm, buy graph sheets', 'please add gym on tuesdays 6pm', 'every monday and thursday 7am swimming', 'yoga tue and thu 7-8am and sat 10am every week', 'buy a calculator', 'club meeting friday 5pm', 'gym monday 6pm and tuesday 7pm', 'piano on fridays at 5 until march 20', 'parents visiting 5 jan', 'chess every other week on friday 6pm', 'physics lab every wed 2-4pm for 8 weeks']) assert.equal(ok(s), true, `${s} -> ${JSON.stringify(readText(s, '2026-12-29', 700))}`);
+  const y = checkActions(readText('yoga tue and thu 7-8am and sat 10am every week', '2026-12-29', 700), ctx).actions.map((a) => [a.event.title, a.event.repeat.days, a.event.start]); assert.deepEqual(y, [['Yoga', [2, 4], 420], ['Yoga', [6], 600]]);
+  const one = checkActions(readText('gym monday 6pm and tuesday 7pm', '2026-12-29', 700), ctx).actions.map((a) => [a.event.title, a.event.date, a.event.start, a.event.repeat]); assert.deepEqual(one, [['Gym', '2027-01-04', 1080, null], ['Gym', '2026-12-29', 1140, null]]);
+  const p = checkActions(readText('piano on fridays at 5 until march 20', '2026-12-29', 700), ctx).actions[0].event; assert.deepEqual([p.title, p.start, p.repeat.days, p.repeat.until], ['Piano', 1020, [5], '2027-03-20']);
+  const c = checkActions(readText('chess every other week on friday 6pm', '2026-12-29', 700), ctx).actions[0].event; assert.deepEqual([c.title, c.repeat.interval, c.repeat.days], ['Chess', 2, [5]]);
 });

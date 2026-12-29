@@ -1,6 +1,6 @@
 // The thinking parts: what is on now, how long things really take, exam run-ups.
 import { all, get, put, settings } from './store.js';
-import { addDays, clock, DAY_NAMES, diffDays, dow, expand, feltDay, freeSlots, length, nowMin, today } from './time.js';
+import { addDays, clock, DAY_NAMES, diffDays, dow, eventLine, expand, feltDay, freeSlots, length, nowMin, today } from './time.js';
 import { asleep, nextRing, slept, timeOn, wakeUp } from './alarms.js';
 import { MOODS, TAGS } from './tags.js';
 
@@ -221,13 +221,9 @@ export function voice() {
 
 /** What the assistant is told about the plan. */
 export function context() {
-  const t = today(), s = settings(), end = addDays(t, 28);
-  const line = (o) => {
-    const e = o.ev, when = o.start == null ? `${o.date} all day` : `${o.date} ${clock(o.start)}-${clock(o.start + o.dur)}`;
-    return `${o.id} | ${when} | ${e.title} | ${e.tag}${e.repeat ? ' | repeats' : ''}${e.self ? (sessionFor(o) ? ' | started' : isPast(o) ? ' | never started' : '') : ''}`;
-  };
-  const list = expand(events(), addDays(t, -2), end);
-  const far = events().filter((e) => !e.repeat && e.date > end && e.date <= addDays(t, 200)).map((ev) => ({ id: ev.id, date: ev.date, start: ev.start, dur: ev.dur, ev }));
+  const t = today(), s = settings(), end = addDays(t, 200), old = addDays(t, -2);
+  const note = (e) => { if (!e.self || e.repeat || e.start == null) return ''; const o = { id: e.id, date: e.date, start: e.start, dur: e.dur, ev: e }; return sessionFor(o) ? ' | started' : isPast(o) ? ' | never started' : ''; };
+  const list = events().filter((e) => (e.repeat ? !e.repeat.until || e.repeat.until >= t : addDays(e.date, (e.days || 1) - 1) >= old && e.date <= end)).sort((a, b) => Number(Boolean(b.repeat)) - Number(Boolean(a.repeat)) || (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start ?? -1) - (b.start ?? -1)));
   const run = running(), felt = feltDay(), nodes = all('node'), links = all('link');
   const week = Array.from({ length: 7 }, (_, i) => addDays(felt, i - 6));
   const t0 = goals().filter((g) => !g.done), seven = Array.from({ length: 7 }, (_, i) => addDays(felt, -i));
@@ -245,7 +241,7 @@ export function context() {
     hours: `${clock(s.dayStart)} to ${clock(s.dayEnd)}`,
     truth: Object.entries(truth()).map(([k, f]) => `${TAGS[k]?.name ?? k} takes ${f.toFixed(1)}x their guess`).join('; '),
     running: run ? `${run.title}, ${length((Date.now() - run.started) / 60000)} in` : '',
-    calendar: [...list, ...far].map(line).join('\n'),
+    calendar: list.slice(0, 160).map((e) => eventLine(e) + note(e)).join('\n'),
     dumpList: all('dump').filter((x) => !x.done).map((x) => `${x.id} | ${x.text}${x.minutes ? ` (${x.minutes} min)` : ''}`).join('\n'),
   };
 }

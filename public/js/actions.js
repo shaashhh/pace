@@ -25,12 +25,13 @@ const habit = (a) => { const d = weekdays(a.days); return { days: d.length === 7
 
 export function cleanRepeat(r) {
   if (!r || typeof r !== 'object') return null;
-  if (!['daily', 'weekly', 'monthly', 'yearly'].includes(r.freq)) return null;
-  const out = { freq: r.freq, interval: Math.min(99, Math.max(1, Math.round(Number(r.interval)) || 1)) };
-  if (r.freq === 'weekly') {
-    const raw = r.weekdays ?? r.days ?? [];
-    const days = (Array.isArray(raw) ? raw : [])
-      .map((d) => (typeof d === 'number' ? d : WEEKDAYS.indexOf(String(d).slice(0, 3).toLowerCase())))
+  const freq = String(r.freq ?? '').toLowerCase().replace(/^every ?/, '').replace(/^day$/, 'daily').replace(/^(week|month|year)$/, '$1ly');
+  if (!['daily', 'weekly', 'monthly', 'yearly'].includes(freq)) return null;
+  const out = { freq, interval: Math.min(99, Math.max(1, Math.round(Number(r.interval)) || 1)) };
+  if (freq === 'weekly') {
+    const raw = r.weekdays ?? r.days ?? r.byday ?? r.by_day ?? [];
+    const days = (Array.isArray(raw) ? raw : String(raw).split(/[\s,]+/))
+      .map((d) => (typeof d === 'number' ? d : WEEKDAYS.findIndex((w) => (String(d).length === 2 ? w.slice(0, 2) : w) === String(d).slice(0, 3).toLowerCase())))
       .filter((d) => d >= 0 && d <= 6);
     out.days = [...new Set(days)].sort();
   }
@@ -38,11 +39,16 @@ export function cleanRepeat(r) {
   return out;
 }
 
+/** "18:00", and also the "6pm" and "18:00:00" that some models send. */
+function clockTime(v) {
+  const s = String(v ?? '').trim().toLowerCase(), m = /^(\d{1,2})(?::(\d{2}))?(?::00)?\s*([ap])\.?m\.?$/.exec(s);
+  return m ? (+m[1] >= 1 && +m[1] <= 12 && +(m[2] ?? 0) < 60 ? (+m[1] % 12) * 60 + +(m[2] ?? 0) + (m[3] === 'p' ? 720 : 0) : null) : toMin(s.replace(/^(\d{1,2}:\d{2}):\d{2}$/, '$1'));
+}
 function times(a, base = {}) {
-  const start = a.start == null || a.start === '' ? null : toMin(a.start);
+  const start = a.start == null || a.start === '' ? null : clockTime(a.start);
   if (a.start && start == null) return { error: `"${a.start}" is not a time` };
   if (start == null || start === 1440) return { start: null, dur: 0 };
-  const end = a.end == null || a.end === '' ? null : toMin(a.end);
+  const end = a.end == null || a.end === '' ? null : clockTime(a.end);
   if (a.end && end == null) return { error: `"${a.end}" is not a time` };
   let dur = end == null ? base.dur || 60 : end - start;
   if (dur <= 0) dur += 1440; // it crosses midnight

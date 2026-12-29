@@ -20,6 +20,10 @@ plain words, and keep it that way.
   buttons call `/api/bell/answer` with a one-time code. Sleep is `night` rows from two buttons.
 - Phone styles are one block in `app.css`: Today shows one part at a time, the dot sits in the bar.
 - Personal details live in the owner's data (Settings, You), never in this repository.
+- AIs: `ais` in `meta` is a list in the order they are asked (`askInTurn` in `src/ai.js`). The next is asked
+  only when one fails, never because it is slow. Free plans count every token, so keep `RULES` short.
+- `parse.js` is the backup reader. When `sure()` says no it must say so, never guess. `trial.js` holds the
+  sentences it must get right, also used by "Test my AI". Add any sentence that goes wrong in real life.
 - AI output only ever becomes "actions", checked in `actions.js`, previewed, then confirmed.
 - Times are minutes after midnight in the owner's local time; dates are "YYYY-MM-DD".
 - **After any change in `public/`, run `npm run stamp`** or devices keep the old version. New
@@ -35,6 +39,6 @@ lamp standing at the current time, a lantern per event. Headings are Fraunces, n
 picked to stay apart for colour-blind eyes; unmarked days stay dark unless switched on.
 
 Checks: `npm test`. With `npm run dev` running on an empty database: `npm run test:e2e`.
-`test/push.mjs` covers notifications, `calendar.mjs` dragging and zoom, `home.mjs` editing Today and
+`test/push.mjs` covers notifications, `calendar.mjs` dragging and zoom, `home.mjs` editing Today, `ai.mjs` several AIs and
 `windows.mjs` the other windows; each needs its
 own empty server (`PORT`, and `STATE` for its `--persist-to` folder).

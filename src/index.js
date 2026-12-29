@@ -28,6 +28,7 @@ async function route(req, env, url) {
     case 'POST /api/sync': return json(await sync(d, body));
     case 'POST /api/chat': return json(await ai.chat(d, body));
     case 'GET /api/ai': return json(await ai.getConfig(d));
+    case 'POST /api/ai/trial': return json(await ai.trial(d, body));
     case 'POST /api/ai': return json(await ai.saveConfig(d, body));
     case 'GET /api/push': return json({ key: (await push.keys(d)).pub });
     case 'POST /api/push/on': await push.subscribe(d, body, url); return json({ ok: true });

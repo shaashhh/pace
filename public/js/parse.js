@@ -89,49 +89,79 @@ function findTime(s) {
   return null;
 }
 
+const DAYS = `${WD.replace('(sun', '(?:sun')}(?:(?:\\s*(?:,|&|\\/|\\band\\b)\\s*)+(?:on )?${WD.replace('(sun', '(?:sun')}|\\s+${WD.replace('(sun', '(?:sun')})*`;
+const PLURAL = /\b(?:sun|mon|tues?|wednes|thurs?|fri|satur)days\b/i;
+const LOOPS = /\b(?:every|each|every ?day|daily|weekly|monthly|yearly|annually|forever|for ever|permanently|indefinitely|weekdays|weekends)\b/i;
+const daysIn = (s) => [...new Set([...s.matchAll(new RegExp(`\\b${WD}\\b`, 'gi'))].map((x) => WEEKDAYS[wd(x[1])]))];
+
+/** How often. Returns { r, s, from }: the repeat, what is left of the sentence, and the first day it can fall on. */
 function findRepeat(s, t) {
-  let m, r = null, hit = [];
-  if ((m = /\b(every ?day|daily|each day)\b/i.exec(s))) r = { freq: 'daily' };
-  else if ((m = /\b(?:every|each|on) weekdays?\b/i.exec(s))) r = { freq: 'weekly', weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'] };
-  else if ((m = /\b(?:every|each|on) weekends?\b/i.exec(s))) r = { freq: 'weekly', weekdays: ['sat', 'sun'] };
-  else if ((m = new RegExp(`\\b(?:every|each) (other |alternate )?${WD}(?:(?:\\s*,\\s*|\\s*,?\\s*(?:and|&)\\s*|\\s+)${WD})*\\b`, 'i').exec(s))) {
-    r = { freq: 'weekly', weekdays: [...m[0].matchAll(new RegExp(`\\b${WD}\\b`, 'gi'))].map((x) => WEEKDAYS[wd(x[1])]) };
-    if (m[1]) r.interval = 2;
-  } else if ((m = /\b(?:every week|weekly)\b/i.exec(s))) r = { freq: 'weekly' };
-  else if ((m = /\b(?:every month|monthly)\b/i.exec(s))) r = { freq: 'monthly' };
-  else if ((m = /\b(?:every year|yearly|annually)\b/i.exec(s))) r = { freq: 'yearly' };
-  if (!r) return null;
-  hit.push(m[0]);
-  let from = t;
-  const rest = s.replace(m[0], ' ');
-  if ((m = /\b(?:for |in )?(?:the )?(?:rest of )?this month\b/i.exec(rest))) { r.until = monthEnd(t); hit.push(m[0]); }
-  else if ((m = /\b(?:in )?next month\b/i.exec(rest))) { from = addDays(monthEnd(t), 1); r.until = monthEnd(from); hit.push(m[0]); }
-  else if ((m = /\b(?:for )?this week\b/i.exec(rest))) { r.until = addDays(weekStartOf(t, 1), 6); hit.push(m[0]); }
-  else if ((m = /\bfor (\d{1,2}) (week|month)s?\b/i.exec(rest))) { r.until = addDays(t, +m[1] * (m[2].toLowerCase() === 'week' ? 7 : 30) - 1); hit.push(m[0]); }
+  if (!LOOPS.test(s) && !PLURAL.test(s)) return null;
+  let rest = s, r = null, from = t, until = null;
+  const eat = (re) => { const m = re.exec(rest); if (m) rest = `${rest.slice(0, m.index)} ${rest.slice(m.index + m[0].length)}`; return m; };
+  // when it stops, first, so that "until friday" is not taken for a repeating friday
+  let m;
+  if (eat(/\b(?:for |in )?(?:the )?(?:rest of )?this month\b/i)) until = monthEnd(t);
+  else if (eat(/\b(?:in )?next month\b/i)) { from = addDays(monthEnd(t), 1); until = monthEnd(from); }
+  else if (eat(/\b(?:for )?this week\b/i)) until = addDays(weekStartOf(t, 1), 6);
+  else if ((m = eat(/\bfor (?:the next )?(\d{1,2}) (week|month)s?\b/i))) until = addDays(t, +m[1] * (m[2].toLowerCase() === 'week' ? 7 : 30) - 1);
   else if ((m = /\b(?:until|till|til|up to)\b/i.exec(rest))) {
     const d = findDate(rest.slice(m.index), t);
-    if (d) { r.until = d[1]; hit.push(m[0], d[0]); }
+    if (d) { until = d[1]; const a = rest.indexOf(d[0], m.index); rest = `${rest.slice(0, m.index)} ${rest.slice(a + d[0].length)}`; }
   }
-  return { r, hit, from };
+  const ever = eat(/\b(?:forever|for ever|for good|permanently|indefinitely)\b/i);
+  const other = eat(/\b(?:every|each) (?:other|alternate|second)\b(?= )/i);
+  if (eat(/\b(?:every ?day|daily|each day)\b/i)) r = { freq: 'daily' };
+  else if (eat(/\b(?:(?:every|each|on|all) )?weekdays?\b/i)) r = { freq: 'weekly', weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'] };
+  else if (eat(/\b(?:(?:every|each|on|all) )?weekends?\b/i)) r = { freq: 'weekly', weekdays: ['sat', 'sun'] };
+  else if (eat(/\b(?:every month|monthly)\b/i)) r = { freq: 'monthly' };
+  else if (eat(/\b(?:every year|yearly|annually)\b/i)) r = { freq: 'yearly' };
+  else {
+    const week = eat(/\b(?:every|each)(?: single)? week\b|\bweekly\b/i) || (other && eat(/\bweek\b/i)), days = daysIn(rest);
+    if (days.length && (week || other || ever || PLURAL.test(rest) || new RegExp(`\\b(?:every|each)\\s+${DAYS}`, 'i').test(rest))) { r = { freq: 'weekly', weekdays: days }; while (eat(new RegExp(`(?:\\b(?:every|each|on)\\s+)?\\b${DAYS}\\b(?:\\s*(?:,|&|and)(?=\\s*(?:${DAYS})))?`, 'i'))); }
+    else if (week) r = { freq: 'weekly' };
+  }
+  if (!r) return null;
+  if (other) r.interval = 2;
+  if (until) r.until = until;
+  return { r, s: rest, from };
 }
 
+/** "monday 6pm, tuesday 7pm and friday 5pm" is three plans with one name. Returns them written out, or null. */
+function spread(line) {
+  const T = '(?:(?:at|from|@)\\s*)?\\d{1,2}(?:[:.]\\d{2})?\\s*(?:a\\.?m\\.?|p\\.?m\\.?)?(?:\\s*(?:-|–|to|till)\\s*\\d{1,2}(?:[:.]\\d{2})?\\s*(?:a\\.?m\\.?|p\\.?m\\.?)?)?', clear = /[ap]\.?m|\d[:.]\d\d|\d\s*(?:-|–|to|till)\s*\d|\b(?:at|from)\b|@/i;
+  for (const re of [new RegExp(`(?:\\b(?:every|each|on)\\s+)?\\b(${DAYS})\\b\\s*,?\\s*(${T})(?![\\w:])`, 'gi'), new RegExp(`(${T})\\s*(?:on |every |each )?\\b(${DAYS})\\b`, 'gi')]) {
+    const hits = [...line.matchAll(re)].filter((m) => clear.test(m[0].replace(new RegExp(DAYS, 'gi'), ' ')));
+    if (hits.length < 2 || !hits.every((m, i) => !i || /^\s*(?:(?:,|&|and|also|then)\s*)*$/i.test(line.slice(hits[i - 1].index + hits[i - 1][0].length, m.index)))) continue;
+    const a = hits[0].index, z = hits.at(-1), rest = `${line.slice(0, a)} ${line.slice(z.index + z[0].length)}`, loop = LOOPS.test(line) || PLURAL.test(line);
+    return hits.map((m) => `${rest} ${loop ? 'every ' : 'on '}${m[0].replace(/^\s*(?:every|each|on)\s+/i, '').replace(/\b(?:every|each)\b/gi, '')}`);
+  }
+  return null;
+}
+
+const POLITE = /^(?:(?:please|pls|plz|hey|hi|ok|okay|so|pace|can you|could you|will you|i want(?: you)? to|i wanna|lets|let's)[\s,]+)+/i;
+/** The sentence without the politeness in front. */
+export const plain = (s) => s.trim().replace(POLITE, '');
+const VERB = /^(?:(?:add|create|schedule|set ?up|insert)(?: me)?(?: (?:a|an|my|some|the)(?= ))?|(?:make|put|book|plan|block(?: out| off)?)(?: me)? (?:a|an|my|some|in)(?= )|(?:make|put|do)(?= [\w-]+(?: [\w-]+)? sessions?\b)|(?:i|we)(?:'ve| have)? (?:got |need to |have to |gotta )?|have (?:a |an |to )?|got (?:a |an )?|there(?:'s| is) (?:a |an )?|remind me to |need to |gotta )\s*/i;
+
 function readOne(raw, t) {
-  let s = ` ${raw} `;
+  let s = ` ${raw.trim().replace(POLITE, '')} `;
   const cut = (x) => { s = s.replace(x, ' '); };
   const rep = findRepeat(s, t);
-  rep?.hit.forEach(cut);
+  if (rep) s = rep.s;
+  const len = /\bfor (?:about )?(?:(\d+(?:\.\d+)?) ?(?:h|hrs?|hours?)|(\d{1,3}) ?(?:m|mins?|minutes?)|(an|half an) hour)\b/i.exec(s);
+  if (len) cut(len[0]);
   const date = findDate(s, t);
   if (date) cut(date[0]);
   const time = findTime(s);
   if (time) cut(time.hit);
-  const len = /\bfor (?:about )?(?:(\d+(?:\.\d+)?) ?(?:h|hrs?|hours?)|(\d{1,3}) ?(?:m|mins?|minutes?)|(an|half an) hour)\b/i.exec(s);
   let dur = time?.dur;
-  if (len) { cut(len[0]); dur = Math.round(len[1] ? +len[1] * 60 : len[2] ? +len[2] : len[3].toLowerCase() === 'an' ? 60 : 30); }
+  if (len) dur = Math.round(len[1] ? +len[1] * 60 : len[2] ? +len[2] : len[3].toLowerCase() === 'an' ? 60 : 30);
   if (time && /\btonight\b/i.test(raw) && time.start < 720 && !/a\.?m/i.test(time.hit)) time.start += 720;
 
-  const title = s.replace(/[\s,;]+/g, ' ').trim()
-    .replace(/^(?:(?:i|we)(?:'ve| have)? (?:got |need to |have to |gotta )?|have (?:a |an |to )?|got (?:a |an )?|there(?:'s| is) (?:a |an )?|add (?:a |an )?|schedule (?:a |an )?|remind me to |need to |gotta |put )/i, '')
-    .replace(/\s+(?:on|at|from|by|in|for|this|the|due|starting)$/i, '').replace(/^(?:on|at|by|and|also|then)(?: |$)/i, '').trim();
+  const title = s.replace(/[\s,;]+/g, ' ').trim().replace(VERB, '').trim()
+    .replace(/\s+(?:(?:to|in|on|into) (?:my |the )?(?:calendar|schedule|planner)|for me|please|pls|thanks|only)$/i, '')
+    .replace(/(?:\s+(?:on|at|from|by|in|for|this|the|due|starting|every|each|and))+$/i, '').replace(/^(?:on|at|by|and|also|then|every|each)(?: |$)/i, '').replace(/^(.{3,}?) sessions?$/i, '$1').trim();
   const nice = title ? title[0].toUpperCase() + title.slice(1) : '';
   if (!nice) return null;
   if (!rep && !date && !time) return { type: 'add_dump', text: nice, minutes: len ? dur : null };
@@ -141,6 +171,13 @@ function readOne(raw, t) {
     start: time ? toHHMM(time.start) : null, end: time ? toHHMM(time.start + (dur || 60)) : null,
     tag, self_start: SELF_START.has(tag), repeat: rep?.r ?? null,
   };
+}
+
+/** False when words that carry meaning were left over: better to say so than to guess. */
+const ODD = new RegExp(`\\b(?:every|each|forever|until|till|til|except|unless|without|not|but|instead|twice|thrice|weekly|daily|monthly|alternate|times|between|either|or|if|skip|cancel|delete|remove|move|shift|change|weeks?|months?|${WD}|\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm))\\b`, 'i');
+export function sure(text, actions) {
+  if (/\b(?:\d+|once|twice|thrice|two|three|four|five) (?:times |days )?(?:a|per|each|every) (?:day|week|month)\b|\b(?:except|unless|instead of|but not|apart from)\b/i.test(text)) return false;
+  return actions.every((a) => { const title = (a.event ?? a).title ?? ''; return a.type !== 'add_event' || (!ODD.test(title) && title.split(/\s+/).length <= 9); });
 }
 
 const anchored = (s, t) => Boolean(findRepeat(s, t) || findDate(s, t) || findTime(s));
@@ -164,11 +201,13 @@ export function readText(text, t, now = null) {
   const quick = quickly(text.trim(), t);
   if (quick) return [quick];
   for (const line of text.split(/[\n;]+|\.\s+/)) {
+    const many = spread(line);
     let bits = line.split(/,\s*(?:and |or )?|\s+(?:and then|and also|or|then)\s+/i).map((x) => x.trim()).filter(Boolean);
     // "gym mon, wed and fri 7am, dinner sat 8pm": a piece with a time but no name belongs to the one before.
     bits = bits.reduce((out, b) => { if (out.length && anchored(b, t) && !named(readOne(b, t))) out[out.length - 1] += `, ${b}`; else out.push(b); return out; }, []);
     // Commas split plans only when at least two pieces have a time of their own.
     if (bits.filter((b) => anchored(b, t)).length < 2) bits = [line.trim()];
+    if (many) bits = many;
     for (const b of bits) if (b) {
       const a = readOne(b, t);
       if (!a) continue;

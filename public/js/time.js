@@ -100,6 +100,14 @@ export function occursOn(ev, date) {
   return false;
 }
 
+/** One event as one line for the assistant. A repeating one is a single line, however often it happens. */
+export function eventLine(ev) {
+  const hm = (m) => `${pad(Math.floor((m % 1440) / 60))}:${pad(m % 60)}`, time = ev.start == null ? `all day${ev.days > 1 ? ` for ${ev.days} days` : ''}` : `${hm(ev.start)}-${hm(ev.start + ev.dur)}`, r = ev.repeat;
+  if (!r) return `${ev.id} | ${ev.date} ${time} | ${ev.title} | ${ev.tag}`;
+  const every = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[r.freq];
+  return `${ev.id} | REPEATS every ${r.interval > 1 ? `${r.interval} ${every}s` : every}${r.freq === 'weekly' ? ` on ${(r.days?.length ? r.days : [dow(ev.date)]).map((d) => WEEKDAYS[d]).join(' ')}` : ''} ${time}, from ${ev.date}${r.until ? ` until ${r.until}` : ''}${ev.except?.length ? `, not on ${ev.except.slice(-6).join(' ')}` : ''} | ${ev.title} | ${ev.tag}`;
+}
+
 /** Every occurrence from `from` to `to` inclusive, all-day first, then by time. */
 export function expand(events, from, to) {
   const out = [];

@@ -21,12 +21,13 @@ Every later push to `main` updates the app. Open copies reload themselves.
 
 ## Connect an AI (optional)
 
-Settings, then Assistant. Gemini has a free tier: get a key at
-[aistudio.google.com](https://aistudio.google.com). You can switch to any provider that
-speaks the OpenAI format, or the Claude API, at any time. With no AI, plain sentences
-like "yoga 4-5pm every tuesday this month" still work.
+Settings, then Assistant. Free keys: [console.groq.com](https://console.groq.com) and
+[aistudio.google.com](https://aistudio.google.com). Any provider that speaks the OpenAI
+format works too, and so does the Claude API. Add several: the first answers, and the next
+steps in when it fails or hits its limit. "Test my AI" gives each a score on 18 messy
+sentences. With no AI, plain sentences like "yoga 4-5pm every tuesday this month" still work.
 
-The key is stored in your database and never sent back to a browser. Never put it in
+Keys are stored in your database and never sent back to a browser. Never put it in
 this repository.
 
 ## Loud alarms (optional)
