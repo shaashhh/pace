@@ -63,10 +63,10 @@ const past = [];
 export function undoLast() { while (past.length) if (past.pop()()) return true; return false; }
 
 /* ---------- server ---------- */
-export async function api(path, body) {
+export async function api(path, body, signal) {
   let res;
   try {
-    res = await fetch('/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    res = await fetch('/api/' + path, body === undefined ? { signal } : { signal, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   } catch { throw Object.assign(new Error("You're offline."), { code: 'offline' }); }
   const out = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(out.error || 'Something went wrong.'), { code: out.code, status: res.status });
@@ -75,13 +75,24 @@ export async function api(path, body) {
 
 function setNet(s) { if (net.state !== s) { net.state = s; changed(); } }
 
-export async function sync() {
-  if (busy) { again = true; return; }
-  busy = true;
+let stop = null, began = 0, flight = null;
+/** Resolves when everything known at the time of the call has been exchanged, or could not be. */
+export function sync() {
+  if (busy) {
+    again = true;
+    if (Date.now() - began > 25000) stop?.abort(); // a connection that froze (phone asleep, train tunnel) must not block the next try
+    return flight;
+  }
+  return flight = exchange().then(() => { if (again) { again = false; return sync(); } });
+}
+async function exchange() {
+  busy = true; began = Date.now();
+  const mine_ = stop = new AbortController(), late = setTimeout(() => mine_.abort(), 30000);
   try {
     const mine = [...items.values()].filter((r) => r.dirty);
     const batch = mine.slice(0, 200);
-    const out = await api('sync', { since: Number(localStorage.getItem(PRE + 'rev')) || 0, changes: batch.map(({ id, kind, data, mod, deleted }) => ({ id, kind, data, mod, deleted })) });
+    const out = await api('sync', { since: Number(localStorage.getItem(PRE + 'rev')) || 0, changes: batch.map(({ id, kind, data, mod, deleted }) => ({ id, kind, data, mod, deleted })) }, mine_.signal);
+    if (!Array.isArray(out.changes)) throw new Error('Not from Pace.'); // a wifi login page, or an answer cut short: nothing counts as sent
     for (const b of batch) { const r = items.get(b.id); if (r.mod === b.mod) save({ ...r, dirty: false }); }
     let moved = false;
     for (const c of out.changes) {
@@ -90,18 +101,28 @@ export async function sync() {
       save({ ...c, dirty: false });
       moved = true;
     }
-    localStorage.setItem(PRE + 'rev', out.rev);
+    if (!net.full) localStorage.setItem(PRE + 'rev', out.rev); // what could not be stored must be fetched again
     setNet('ok');
     if (moved) changed();
     if (mine.length > batch.length) again = true;
   } catch (e) {
     setNet(e.code === 'signed_out' ? 'signed-out' : 'offline');
-    again = false;
-  } finally {
-    busy = false;
-    if (again) { again = false; sync(); }
-  }
+    if (!mine_.signal.aborted) again = false;
+  } finally { clearTimeout(late); busy = false; }
 }
+
+/** Another copy of Pace on this device writes to the same store. A copy that was asleep never heard about it. */
+function catchUp() {
+  let moved = false;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k.startsWith(PRE + 'i:')) continue;
+    try { const r = JSON.parse(localStorage.getItem(k)); if ((items.get(r.id)?.mod ?? 0) < r.mod) { items.set(r.id, r); moved = true; } } catch { /* skip a damaged row */ }
+  }
+  if (moved) changed();
+}
+/** Somebody is looking again: everything on screen has to be true now. */
+export function wakeSync() { if (document.hidden) return; catchUp(); return sync(); }
 
 export function forget() {
   Object.keys(localStorage).filter((k) => k.startsWith(PRE)).forEach((k) => localStorage.removeItem(k));
@@ -110,9 +131,7 @@ export function forget() {
 
 export function startSync() {
   addEventListener('online', sync);
-  addEventListener('focus', sync);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
-  setInterval(() => { if (!document.hidden) sync(); }, 30000);
+  setInterval(() => { if (!document.hidden) sync(); }, 15000);
   addEventListener('storage', (e) => { // another tab of Pace on this device
     if (!e.key?.startsWith(PRE + 'i:') || !e.newValue) return;
     const r = JSON.parse(e.newValue);

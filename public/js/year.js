@@ -2,7 +2,7 @@
 import { closeSheet, embers, fill, h, icon, sheet, toast } from './ui.js';
 import { all, settings, undoable } from './store.js';
 import { dayOf, setDay } from './plan.js';
-import { addDays, dayLabel, DAY_NAMES, daysInMonth, diffDays, dow, feltDay, makeDate, MONTHS, parts } from './time.js';
+import { addDays, dayLabel, DAY_NAMES, daysInMonth, diffDays, dow, today, makeDate, MONTHS, parts } from './time.js';
 import { MOODS } from './tags.js';
 import { hideTip, showTip } from './charts.js';
 import { nav, openWindow, register } from './nav.js';
@@ -18,13 +18,13 @@ export function colorDay(date, mood, from) {
 export function drawMood() {
   const el = document.querySelector('#mood');
   if (!el) return;
-  const d = feltDay(), now = dayOf(d)?.mood;
+  const d = today(), now = dayOf(d)?.mood;
   fill(el, h('span', {}, now ? MOODS[now].name : 'Today'), Object.entries(MOODS).map(([k, m]) => h('button', { style: { '--c': m.color }, 'aria-pressed': String(now === k), 'aria-label': `Today was ${m.name.toLowerCase()}`, title: m.name, onclick: (e) => colorDay(d, k, e.currentTarget) }, h('i'))));
 }
 export function openDay(date) {
   const day = dayOf(date), note = h('textarea', { rows: 3, maxLength: 300, placeholder: 'One line about it, if you want', 'aria-label': 'One line about the day' });
   note.value = day?.note ?? '';
-  const future = date > feltDay();
+  const future = date > today();
   const save = (mood) => { const undo = undoable(() => setDay(date, { mood, note: note.value.trim() })); closeSheet(); toast('Kept.', undo); };
   sheet(h('div.card', {}, h('header', {}, h('p.eyebrow', {}, DAY_NAMES[dow(date)]), h('button.round', { 'aria-label': 'Close', onclick: closeSheet }, icon('close'))),
     h('h2', {}, dayLabel(date).replace(/^./, (c) => c.toUpperCase())),
@@ -33,10 +33,10 @@ export function openDay(date) {
 }
 
 /* ---------- the wall ---------- */
-let year = parts(feltDay()).y, fresh = true, root, wall, side;
+let year = parts(today()).y, thisYear = year, fresh = true, root, wall, side;
 const mount = (el, bar) => {
   fresh = true;
-  year = parts(feltDay()).y;
+  year = parts(today()).y;
   root = el;
   bar.append(h('h1', { id: 'title' }), h('div.nav', {}, h('button.round', { 'aria-label': 'Year before', onclick: () => { year--; fresh = true; draw(); } }, icon('left')), h('button.round', { 'aria-label': 'Year after', onclick: () => { year++; fresh = true; draw(); } }, icon('right'))));
   wall = h('div.wall', { onpointerleave: hideTip }); side = h('div.tally');
@@ -50,8 +50,9 @@ function fit(n, w, hh, gap) {
 }
 function draw() {
   if (!wall) return;
+  const y = parts(today()).y; if (y !== thisYear) { if (year === thisYear) { year = y; fresh = true; } thisYear = y; }
   fill(document.querySelector('#title'), h('strong', {}, String(year)));
-  const first = makeDate(year, 1, 1), n = daysInMonth(year, 2) === 29 ? 366 : 365, now = feltDay(), days = new Map(all('day').map((d) => [d.date, d])), red = settings().redDays;
+  const first = makeDate(year, 1, 1), n = daysInMonth(year, 2) === 29 ? 366 : 365, now = today(), days = new Map(all('day').map((d) => [d.date, d])), red = settings().redDays;
   const w = wall.clientWidth, hh = wall.clientHeight, gap = 2, phone = w < 600;
   const { size, cols } = phone ? { cols: 16, size: (w - gap * 15) / 16 } : fit(n, w, hh, gap);
   wall.style.gridTemplateColumns = `repeat(${cols}, ${Math.floor(size * 100) / 100}px)`; wall.style.gap = gap + 'px';

@@ -12,11 +12,9 @@ const utc = (d) => { const [y, m, x] = d.split('-').map(Number); return Date.UTC
 const fromUtc = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 export const makeDate = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+/** The day changes at midnight, everywhere. Nothing may keep its own idea of what day it is. */
 export const today = (now = new Date()) => makeDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
 export const nowMin = (now = new Date()) => now.getHours() * 60 + now.getMinutes();
-/** Someone awake at 2am is still on yesterday. Habits and day colours turn over at 4am. */
-export const ROLL = 240;
-export const feltDay = (now = new Date()) => (nowMin(now) < ROLL ? addDays(today(now), -1) : today(now));
 export const addDays = (d, n) => fromUtc(utc(d) + n * DAY);
 export const diffDays = (a, b) => Math.round((utc(b) - utc(a)) / DAY);
 export const dow = (d) => new Date(utc(d)).getUTCDay();

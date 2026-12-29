@@ -136,11 +136,12 @@ test('nudges: custom warnings, all-day events, habits, the evening question', as
   assert.deepEqual(kinds({ events: [{ id: 'a', title: 'A', date: t, start: 600, dur: 60, alert: -1 }], min: 585 }), []);
   assert.deepEqual(kinds({ events: [{ id: 'a', title: 'A', date: '2026-12-29', start: null, days: 1 }], min: 1200 }), ['a:a']);
   const habits = [{ id: 'h', name: 'Read', days: [1], time: 60 }];
-  assert.deepEqual(kinds({ habits, min: 60 }), []); // 1am Monday is still Sunday
-  assert.deepEqual(kinds({ habits, date: '2026-12-29', min: 60 }), ['h:h']);
-  assert.deepEqual(kinds({ habits, date: '2026-12-29', min: 60, marks: [{ habit: 'h', date: t, n: 1 }] }), []);
+  assert.deepEqual(kinds({ habits, min: 60 }), ['h:h']); // the day changes at midnight
+  assert.deepEqual(kinds({ habits, date: '2026-12-29', min: 60 }), []);
+  assert.deepEqual(kinds({ habits, min: 60, marks: [{ habit: 'h', date: t, n: 1 }] }), []);
   assert.deepEqual(kinds({ min: 1320 }), ['d:']);
   assert.deepEqual(kinds({ min: 1320, days: [{ id: `d-${t}`, mood: 'ok' }] }), []);
+  const late = due({ ...base, min: 30, settings: { eveningAt: 30 } })[0]; assert.deepEqual([late.date, late.title], ['2026-12-27', 'How was yesterday?']);
 });
 
 test('the AIs are asked in order, and one at its limit is left alone for a while', async () => {

@@ -2,7 +2,7 @@
 import { closeSheet, fill, h, icon, narrow, sheet, toast } from './ui.js';
 import { all, patch, put, remove, undoable } from './store.js';
 import { events, firstStep, habits, isDone, isNow, isOn, nowAndNext, running, sessionFor, slipped, until, voice } from './plan.js';
-import { addDays, clock, dayLabel, diffDays, expand, feltDay, length, nowMin, ROLL, today } from './time.js';
+import { clock, dayLabel, expand, today, length, nowMin } from './time.js';
 import { guessTag, TAGS } from './tags.js';
 import { drawCalendar, go, MODES, setTray, step, view, viewMenu } from './calendar.js';
 import { carry } from './hands.js';
@@ -37,10 +37,9 @@ function tray() {
 }
 export function drawNow() {
   if (nav.at !== 'calendar' || !land) return;
-  const run = running(), { now, next } = nowAndNext(), late = slipped(), t = feltDay(), base = addDays(t, 0);
-  const at = (o) => diffDays(base, o.date) * 1440 + o.start - ROLL, min = diffDays(base, today()) * 1440 + nowMin() - ROLL;
-  const items = expand(events(), base, addDays(base, 1)).filter((o) => o.start != null && at(o) >= 0 && at(o) < 1440).map((o) => ({ at: at(o), title: `${o.ev.title}\n${clock(o.start)}`, color: (TAGS[o.ev.tag] ?? TAGS.other).color, done: sessionFor(o)?.outcome === 'done', live: isNow(o) && sessionFor(o)?.outcome !== 'done', onclick: () => { hideTip(); openEvent(o); } }));
-  drawScene(land, { seed: base, min, items, walking: Boolean(run) });
+  const run = running(), { now, next } = nowAndNext(), late = slipped(), t = today();
+  const items = expand(events(), t, t).filter((o) => o.start != null).map((o) => ({ at: o.start, title: `${o.ev.title}\n${clock(o.start)}`, color: (TAGS[o.ev.tag] ?? TAGS.other).color, done: sessionFor(o)?.outcome === 'done', live: isNow(o) && sessionFor(o)?.outcome !== 'done', onclick: () => { hideTip(); openEvent(o); } }));
+  drawScene(land, { seed: t, min: nowMin(), items, walking: Boolean(run) });
   const inTime = (x) => { const m = until(x); return m < 720 ? `in ${length(m)}` : `${dayLabel(x.date)}, ${clock(x.start)}`; };
   const other = !run && now && next ? h('button.then', { onclick: () => openEvent(next) }, `Then ${next.ev.title}, ${inTime(next)}`) : null;
   fill(words, ...(run ? [h('p.eyebrow', {}, 'Walking'), h('h2', {}, run.title), h('div.row', {}, h('button.primary', { onclick: showFocus }, 'Back to it'), h('span', {}, `${length((Date.now() - run.started) / 60000)} in`))]

@@ -1,5 +1,5 @@
 import { $, closeSheet, h, icon, narrow, sheet, sheetOpen, toast } from './ui.js';
-import { api, net, setSettings, settings, startSync, sync, undoLast, watch } from './store.js';
+import { api, net, setSettings, settings, startSync, sync, undoLast, wakeSync, watch } from './store.js';
 import { nowMin, today } from './time.js';
 import { drawCalendar, fitDay, go, moveLamp, step, toggleSide, view, zoom } from './calendar.js';
 import { keys } from './hands.js';
@@ -66,15 +66,27 @@ function keysDown(e) {
 }
 
 /** A new version takes over as soon as nobody is in the middle of something. */
+let worker = null, looked = 0, newer = false;
+const inUse = () => sheetOpen() || $('.focus') || $('.editing') || $('#say')?.value || /INPUT|TEXTAREA/.test(document.activeElement?.tagName ?? '');
 function updates() {
   if (!('serviceWorker' in navigator)) return;
   const had = Boolean(navigator.serviceWorker.controller);
-  navigator.serviceWorker.register('/sw.js').then((r) => setInterval(() => r.update().catch(() => {}), 3600000)).catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!had) return;
-    const busy = sheetOpen() || $('.focus') || $('#say')?.value || /INPUT|TEXTAREA/.test(document.activeElement?.tagName ?? '');
-    busy ? toast('There is a newer Pace. Reload when you like.') : location.reload();
-  });
+  navigator.serviceWorker.register('/sw.js').then((r) => { worker = r; looked = Date.now(); }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { newer = true; swap(); } });
+}
+function swap() { if (newer && !inUse()) { newer = false; location.reload(); } }
+function lookForUpdate() { if (worker && Date.now() - looked > 300000) { looked = Date.now(); worker.update().catch(() => {}); } }
+
+let day = today();
+/** The day moved on: whoever was looking at "today" still is. */
+function newDay() { if (day === today()) return false; if (view.date === day) view.date = today(); day = today(); return true; }
+/** Pace is being looked at again. Redraw at once with the right day and time, then fetch what changed elsewhere. */
+let woke = 0;
+function wake() {
+  if (document.hidden) return;
+  newDay(); paintHour(nowMin()); draw(); if (nav.at === 'calendar') moveLamp();
+  sweep(); checkRing(); checkNudges(); wakeSync(); swap(); lookForUpdate();
+  if (Date.now() - woke > 60000) { woke = Date.now(); api('ai').then((c) => setAi(c.connected)).catch(() => {}); } // it may have been connected on another device
 }
 
 async function main() {
@@ -103,7 +115,7 @@ async function main() {
       history.replaceState(null, '', '/');
     }
   });
-  api('ai').then((c) => setAi(c.connected)).catch(() => {});
+  woke = Date.now(); api('ai').then((c) => setAi(c.connected)).catch(() => {});
   navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.go) sync().then(() => handle(e.data.go)); });
   addEventListener('keydown', keysDown);
   let w = innerWidth, thin = narrow();
@@ -114,15 +126,17 @@ async function main() {
     drawSky();
     if (nav.at === 'calendar') { drawNow(); drawCalendar(); }
   });
-  let last = today();
   setInterval(() => {
-    if (last !== today()) { if (view.date === last) view.date = today(); last = today(); }
-    sweep(); checkRing(); checkNudges();
+    const turned = newDay();
+    sweep(); checkRing(); checkNudges(); swap();
     if (document.hidden) return;
-    paintHour(nowMin()); moveLamp(); drawMood();
-    drawSky();
+    lookForUpdate(); paintHour(nowMin());
+    if (turned) draw();
+    moveLamp(); drawMood(); drawSky();
     if (nav.at === 'calendar') { drawNow(); drawCalendar(); } else if (nav.at === 'today') drawWindow();
-  }, 20000);
+  }, 10000);
+  document.addEventListener('visibilitychange', wake);
+  for (const e of ['focus', 'pageshow', 'online']) addEventListener(e, wake);
   setInterval(drawFocus, 500);
   checkNudges(); checkRing();
 }

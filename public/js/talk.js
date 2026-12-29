@@ -2,7 +2,7 @@
 import { $, fill, h, icon, toast } from './ui.js';
 import { all, api, get, patch, put, remove, sync, undoable } from './store.js';
 import { addLearned, context, count, firstStep, getUp, goToBed, honest, logOf, setDay, setLog, setMark, slots } from './plan.js';
-import { clock, dayLabel, DAY_NAMES, feltDay, length, nowMin, span, today } from './time.js';
+import { clock, dayLabel, DAY_NAMES, today, length, nowMin, span } from './time.js';
 import { MOODS, TAGS } from './tags.js';
 import { nav, openWindow, register } from './nav.js';
 import { plain, readText, sure } from './parse.js';
@@ -57,7 +57,7 @@ function apply(actions) {
         if (ev) a.on ? patch(a.id, { except: [...(ev.except ?? []), a.on] }) : remove(a.id);
         break;
       }
-      case 'add_dump': put('dump', { ...a.item, ...(a.item.today ? { today: feltDay() } : {}), at: Date.now() }); break;
+      case 'add_dump': put('dump', { ...a.item, ...(a.item.today ? { today: today() } : {}), at: Date.now() }); break;
       case 'change_dump': patch(a.id, a.set); break;
       case 'remove_dump': case 'remove_note': case 'remove_goal': case 'remove_alarm': remove(a.id); break;
       case 'add_habit': put('habit', { ...a.habit, at: Date.now() }); break;
@@ -76,7 +76,7 @@ function apply(actions) {
       case 'add_alarm': put('alarm', { ...a.alarm, at: Date.now() }); break;
       case 'shift_alarm': { const x = get(a.id); if (x) patch(a.id, { only: onlyOn(x, a.date, a.time, today()) }); break; }
       case 'sleep': a.state === 'bed' ? goToBed() : getUp(); break;
-      case 'add_joy': put('joy', { text: a.text, date: feltDay(), at: Date.now() }); break;
+      case 'add_joy': put('joy', { text: a.text, date: today(), at: Date.now() }); break;
       case 'add_learned': addLearned(a.text, a.title); break;
       case 'add_note': put('note', { ...a.note, pinned: false, at: Date.now() }); break;
       case 'change_note': { const x = get(a.id); if (x) patch(a.id, { ...a.set, ...(a.add.length ? { items: [...(x.items ?? []), ...a.add] } : {}), at: Date.now() }); break; }
@@ -143,7 +143,7 @@ function offline(text, why) {
   if (/\?\s*$/.test(text) && !/^(?:can|could|will) you\b/i.test(text) || /^(?:what|how|why|when|should|can|could|help|move|cancel|delete|remove|skip|shift|change|reschedule|push|swap)\b/i.test(plain(text)))
     return say('pace', `${note}${why ? 'I can still add things if you write them plainly, like "yoga 4-5pm tuesday".' : 'No AI is connected, so I can only add things, like "yoga 4-5pm tuesday". Connect one in Settings and I can answer that.'}`, { by });
   const { actions, problems } = checkActions(readText(text, today(), nowMin()), { events: new Map(), dump: new Map() });
-  actions.filter((a) => a.type === 'set_day').forEach((a) => { a.date = feltDay(); });
+  actions.filter((a) => a.type === 'set_day').forEach((a) => { a.date = today(); });
   if (!actions.length) return say('pace', `${note}I couldn't read that. Try "yoga 4-5pm tuesday".`, { by });
   if (problems.length || !sure(text, actions)) return say('pace', `${note}I'm not sure I'd get that right, so I haven't guessed. One plan at a time works, like "yoga every mon, wed and fri 6-7pm".`, { by });
   answer(note + (actions.every((a) => a.type === 'add_dump') ? 'Kept. It has no time yet.' : actions.every((a) => QUIET.has(a.type)) ? 'Kept.' : 'I read it as this. Right?'), actions, [], by);

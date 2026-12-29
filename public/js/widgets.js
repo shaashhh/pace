@@ -2,20 +2,20 @@
 import { embers, fill, h, svg, toast } from './ui.js';
 import { undoable } from './store.js';
 import { logOf, moved, setLog, studied } from './plan.js';
-import { addDays, DAY_NAMES, dow, feltDay, length } from './time.js';
+import { addDays, DAY_NAMES, dow, today, length } from './time.js';
 import { tipped } from './charts.js';
 import { sleepPanel } from './ring.js';
 
-const week = () => Array.from({ length: 7 }, (_, i) => addDays(feltDay(), i - 6));
+const week = () => Array.from({ length: 7 }, (_, i) => addDays(today(), i - 6));
 /** Seven little columns, today last. */
 export function spark(read, max, fmt, color) {
   const v = week().map((d) => [d, read(d)]), top = Math.max(max, ...v.map((x) => x[1] ?? 0));
   return h('div.spark', { style: { '--c': color } }, v.map(([d, x]) => h('div', { class: x == null ? 'none' : '', ...tipped(x == null ? 'Not logged' : fmt(x), DAY_NAMES[dow(d)]) }, h('i', { style: { height: `${x == null ? 0 : Math.max(5, (x / top) * 100)}%` } }), h('small', {}, DAY_NAMES[dow(d)][0]))));
 }
-const save = (set, say) => { const undo = undoable(() => setLog(feltDay(), set)); if (say) toast(say, undo); };
+const save = (set, say) => { const undo = undoable(() => setLog(today(), set)); if (say) toast(say, undo); };
 
 export function glass() {
-  const n = logOf(feltDay()).water ?? 0, goal = 8, up = Math.min(1, n / goal), y = 92 - up * 74;
+  const n = logOf(today()).water ?? 0, goal = 8, up = Math.min(1, n / goal), y = 92 - up * 74;
   return h('div.glasswrap', {}, h('button.glassbtn', { 'aria-label': `Water, ${n} of ${goal} glasses. Add one`, onclick: (e) => { save({ water: n + 1 }); if (n + 1 === goal) { embers(e.currentTarget, '#7cc4ee'); toast('Eight. Your kidneys noticed.'); } } },
     svg('svg', { viewBox: '0 0 80 104' }, svg('defs', {}, svg('clipPath', { id: 'cup' }, svg('path', { d: 'M12 8H68L61 94Q60 98 56 98H24Q20 98 19 94Z' })), svg('linearGradient', { id: 'wet', x2: 0, y2: 1 }, svg('stop', { offset: 0, 'stop-color': '#8fd0f5' }), svg('stop', { offset: 1, 'stop-color': '#3f7fb5' }))),
       svg('path', { class: 'cup', d: 'M12 8H68L61 94Q60 98 56 98H24Q20 98 19 94Z' }), n > 0 && svg('g', { 'clip-path': 'url(#cup)' }, svg('path', { class: 'wave', d: `M-80 ${y}q10 -5 20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0V110H-80Z`, fill: 'url(#wet)' })), svg('path', { class: 'shine', d: 'M20 16L25 84' }), svg('path', { class: 'straw', d: 'M50 60L61 -4' }))),
@@ -49,11 +49,11 @@ let kind = 'Gym', mins = 30;
 const MOVES = ['Gym', 'Walk', 'Run', 'Sport', 'Yoga', 'Cycle'];
 export const CARDS = {
   sleep: ['Sleep', 'two buttons, that is all', () => [sleepPanel(), spark((d) => logOf(d).sleep, 8, (v) => length(v * 60), '#a99bea')]],
-  screen: ['Screen time', 'your phone knows', () => [dial({ value: logOf(feltDay()).screen, max: 14, label: 'Hours of screen time', color: '#f08a6c', set: (v) => save({ screen: v }, say.screen(v, logOf(addDays(feltDay(), -1)).screen)) }), spark((d) => logOf(d).screen, 6, (v) => `${v}h`, '#f08a6c')]],
+  screen: ['Screen time', 'your phone knows', () => [dial({ value: logOf(today()).screen, max: 14, label: 'Hours of screen time', color: '#f08a6c', set: (v) => save({ screen: v }, say.screen(v, logOf(addDays(today(), -1)).screen)) }), spark((d) => logOf(d).screen, 6, (v) => `${v}h`, '#f08a6c')]],
   water: ['Water', 'tap the glass', () => [glass(), spark((d) => logOf(d).water, 8, (v) => `${v} glasses`, '#6fb8e6')]],
-  study: ['Studied', 'the timer adds itself', () => { const n = studied(feltDay()); return [h('div.studied', {}, h('b.num3', {}, n >= 60 ? `${Math.floor(n / 60)}h${n % 60 ? ` ${n % 60}` : ''}` : String(n), n < 60 && h('span', {}, 'min')), h('div.chips', {}, [15, 25, 50].map((m) => h('button', { onclick: (e) => { embers(e.currentTarget); save({ study: (logOf(feltDay()).study ?? 0) + m }, `${m} more. It counts even if nobody timed it.`); } }, `+${m}`)))), spark((d) => studied(d) || null, 60, length, '#e8b04a')]; }],
-  move: ['Movement', () => { const n = moved(feltDay()); return n ? `${length(n)} today` : 'any kind counts'; }, () => [h('div.mover', {}, h('div.chips', {}, MOVES.map((m) => h('button', { 'aria-pressed': String(kind === m), onclick: () => { kind = m; again('move'); } }, m))), h('div.chips', {}, [10, 20, 30, 45, 60].map((m) => h('button', { 'aria-pressed': String(mins === m), onclick: () => { mins = m; again('move'); } }, `${m} min`))),
-    h('div.row', {}, h('button.primary', { onclick: (e) => { embers(e.currentTarget, '#4dbba7'); save({ moves: [...(logOf(feltDay()).moves ?? []), { type: kind, mins }] }, `${kind}, ${mins} minutes. Body says thanks.`); } }, 'Log it'))), spark((d) => moved(d) || null, 45, length, '#4dbba7')]],
+  study: ['Studied', 'the timer adds itself', () => { const n = studied(today()); return [h('div.studied', {}, h('b.num3', {}, n >= 60 ? `${Math.floor(n / 60)}h${n % 60 ? ` ${n % 60}` : ''}` : String(n), n < 60 && h('span', {}, 'min')), h('div.chips', {}, [15, 25, 50].map((m) => h('button', { onclick: (e) => { embers(e.currentTarget); save({ study: (logOf(today()).study ?? 0) + m }, `${m} more. It counts even if nobody timed it.`); } }, `+${m}`)))), spark((d) => studied(d) || null, 60, length, '#e8b04a')]; }],
+  move: ['Movement', () => { const n = moved(today()); return n ? `${length(n)} today` : 'any kind counts'; }, () => [h('div.mover', {}, h('div.chips', {}, MOVES.map((m) => h('button', { 'aria-pressed': String(kind === m), onclick: () => { kind = m; again('move'); } }, m))), h('div.chips', {}, [10, 20, 30, 45, 60].map((m) => h('button', { 'aria-pressed': String(mins === m), onclick: () => { mins = m; again('move'); } }, `${m} min`))),
+    h('div.row', {}, h('button.primary', { onclick: (e) => { embers(e.currentTarget, '#4dbba7'); save({ moves: [...(logOf(today()).moves ?? []), { type: kind, mins }] }, `${kind}, ${mins} minutes. Body says thanks.`); } }, 'Log it'))), spark((d) => moved(d) || null, 45, length, '#4dbba7')]],
 };
 const live = new Map();
 export function card(k) {

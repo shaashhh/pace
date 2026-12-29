@@ -28,7 +28,10 @@ plain words, and keep it that way.
 - Times are minutes after midnight in the owner's local time; dates are "YYYY-MM-DD".
 - **After any change in `public/`, run `npm run stamp`** or devices keep the old version. New
   files in `public/js` also go in `SHELL` in `sw.js`. A test checks both.
-- Habits and day colours turn over at 4am (`feltDay`), because the owner is up late.
+- The day changes at midnight, everywhere: always ask `today()`, never remember it. `wake()` in `main.js` runs
+  whenever Pace is looked at again: it redraws first, then syncs, then looks for a new version.
+- `sync()` in `store.js` must never get stuck or call something sent that was not. `test/fresh.mjs` covers
+  midnight, sleeping devices, frozen connections and two copies on one device.
 
 Design: dark room, one lamp. Bright colour is only for what matters right now.
 Voice: calm, dry, short. No guilt, no exclamation marks, no snooze button anywhere.
@@ -39,6 +42,6 @@ lamp standing at the current time, a lantern per event. Headings are Fraunces, n
 picked to stay apart for colour-blind eyes; unmarked days stay dark unless switched on.
 
 Checks: `npm test`. With `npm run dev` running on an empty database: `npm run test:e2e`.
-`test/push.mjs` covers notifications, `calendar.mjs` dragging and zoom, `home.mjs` editing Today, `ai.mjs` several AIs and
+`test/push.mjs` covers notifications, `calendar.mjs` dragging and zoom, `home.mjs` editing Today, `ai.mjs` several AIs, `fresh.mjs` stale data and
 `windows.mjs` the other windows; each needs its
 own empty server (`PORT`, and `STATE` for its `--persist-to` folder).

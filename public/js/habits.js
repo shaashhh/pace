@@ -1,7 +1,7 @@
 import { closeSheet, embers, fill, h, icon, sheet, svg, toast } from './ui.js';
 import { patch, put, undoable } from './store.js';
 import { count, habits, habitSpan, isDone, isOn, setMark, streak } from './plan.js';
-import { addDays, addMonths, clock, dayLabel, DAY_NAMES, daysInMonth, diffDays, dow, feltDay, makeDate, MONTHS, parts, toHHMM, toMin } from './time.js';
+import { addDays, addMonths, clock, dayLabel, DAY_NAMES, daysInMonth, diffDays, dow, today, makeDate, MONTHS, parts, toHHMM, toMin } from './time.js';
 import { face, guessTag, TAGS } from './tags.js';
 import { donut, figure, hideTip, line, tipped } from './charts.js';
 import { register } from './nav.js';
@@ -15,7 +15,7 @@ export function tick(x, date, from) {
   if (next < goal) { if (!next) toast('Cleared.', undo); return; }
   embers(from, color(x));
   const s = streak(x, date), left = habits().filter((y) => isOn(y, date) && !isDone(y, date)).length;
-  toast(!left && date === feltDay() ? 'That was the last one. Stop there.' : s.n > 2 ? `${x.name}. ${s.n} in a row${s.slips ? ', slips and all' : ''}.` : `${x.name}. Done.`, undo);
+  toast(!left && date === today() ? 'That was the last one. Stop there.' : s.n > 2 ? `${x.name}. ${s.n} in a row${s.slips ? ', slips and all' : ''}.` : `${x.name}. Done.`, undo);
 }
 /** The round button: fills as you go. */
 export function ringButton(x, date, size = 46) {
@@ -34,7 +34,7 @@ function mount(el, bar) {
 }
 /** The days on show, and what to call them. */
 function span() {
-  const t = feltDay();
+  const t = today();
   if (view === 'week') { const a = addDays(t, shift * 7 - 6); return [Array.from({ length: 7 }, (_, i) => addDays(a, i)), shift ? `${dayLabel(a)} to ${dayLabel(addDays(a, 6))}` : 'Last 7 days']; }
   if (view === 'month') { const a = addMonths(`${t.slice(0, 8)}01`, shift), p = parts(a); return [Array.from({ length: daysInMonth(p.y, p.m) }, (_, i) => addDays(a, i)), `${MONTHS[p.m - 1]} ${p.y}`]; }
   const y = parts(t).y + shift, a = makeDate(y, 1, 1); return [Array.from({ length: diffDays(a, makeDate(y + 1, 1, 1)) }, (_, i) => addDays(a, i)), String(y)];
@@ -42,7 +42,7 @@ function span() {
 function draw() {
   if (!root) return;
   document.querySelectorAll('[data-plot]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.plot === view)));
-  const all = habits(), t = feltDay();
+  const all = habits(), t = today();
   if (!all.length) return fill(root, h('div.blank.glass', {}, h('h2', {}, 'Nothing to repeat yet.'), h('p.dim', {}, 'Pick one. Make it so small it feels silly. One is plenty.'), ['Read 2 pages', 'Phone out of reach at 11pm', 'Glass of water', 'Walk 5 minutes', 'Explain one thing I learned'].map((s) => h('button.sample', { onclick: () => editHabit({ name: s }) }, s))));
   const [range, name] = span(), cell = (x, d, i) => {
     const on = isOn(x, d), done = isDone(x, d), part = !done && count(x, d) > 0, ahead = d > t;

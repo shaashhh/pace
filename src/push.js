@@ -4,7 +4,7 @@
 import { asleep, ringing, wakeUp } from '../public/js/alarms.js';
 import { sync } from './sync.js';
 import { getMeta, setMeta, Oops } from './db.js';
-import { clock, expand, addDays, diffDays, dow, length, ROLL } from '../public/js/time.js';
+import { clock, expand, addDays, diffDays, dow, length } from '../public/js/time.js';
 
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const text = (o) => new TextEncoder().encode(JSON.stringify(o));
@@ -97,14 +97,14 @@ export function due({ events = [], sessions = [], habits = [], marks = [], days 
     if (lead < 0 || (e.self && lead === 0) || !on(late + lead)) continue;
     out.push({ ...base, key: `f|${o.key}|${o.start}`, kind: 'heads-up', loud: Boolean(e.loud), body: lead === 0 ? 'Now.' : `${clock(o.start)}. In ${length(lead)}.${e.tag === 'exam' && lead === 120 ? ' Pack your things, eat something.' : ''}` });
   }
-  const felt = min < ROLL ? addDays(date, -1) : date; // 2am still belongs to yesterday
   for (const h of habits) {
-    if (h.time == null || h.paused || !on(min - h.time) || (h.days?.length && !h.days.includes(dow(felt)))) continue;
-    if (marks.some((m) => m.habit === h.id && m.date === felt && m.n >= (h.target || 1))) continue;
-    out.push({ key: `h|${h.id}|${felt}`, kind: 'habit', habit: h.id, date: felt, title: h.name, body: h.step || 'The small version counts.' });
+    if (h.time == null || h.paused || !on(min - h.time) || (h.days?.length && !h.days.includes(dow(date)))) continue;
+    if (marks.some((m) => m.habit === h.id && m.date === date && m.n >= (h.target || 1))) continue;
+    out.push({ key: `h|${h.id}|${date}`, kind: 'habit', habit: h.id, date, title: h.name, body: h.step || 'The small version counts.' });
   }
-  if (settings.evening !== false && on(min - (settings.eveningAt ?? 1320)) && !days.some((d) => d.id === `d-${felt}` && d.mood))
-    out.push({ key: `d|${felt}`, kind: 'day', date: felt, title: 'How was today?', body: 'One tap. Honest is fine.' });
+  const ask = settings.eveningAt ?? 1320, about = ask < 240 ? addDays(date, -1) : date; // asked after midnight, it is about the day that just ended
+  if (settings.evening !== false && on(min - ask) && !days.some((d) => d.id === `d-${about}` && d.mood))
+    out.push({ key: `d|${about}`, kind: 'day', date: about, title: about === date ? 'How was today?' : 'How was yesterday?', body: 'One tap. Honest is fine.' });
   for (const s of sessions) {
     if (s.ended || s.kept) continue;
     if (on((at - s.started) / 60000 - 5)) out.push({ key: `five|${s.id}`, kind: 'five', event: s.eventId ?? null, date: s.date, title: "That's five.", body: `${s.title}. You can stop now. Or not.` });

@@ -2,7 +2,7 @@
 import { closeSheet, embers, fill, h, icon, narrow, sheet, svg, toast } from './ui.js';
 import { all, get, patch, put, remove, undoable } from './store.js';
 import { goals, habits, isDone, measureNow, nextStep, progress, slots, still } from './plan.js';
-import { addDays, clock, dayLabel, diffDays, feltDay, isDate, today } from './time.js';
+import { addDays, clock, dayLabel, diffDays, today, isDate } from './time.js';
 import { face, guessTag, TAGS } from './tags.js';
 import { openTalk, send } from './talk.js';
 import { startFocus } from './focus.js';
@@ -34,7 +34,7 @@ function draw() {
   const list = goals();
   if (!list.length) return fill(root, h('div.blank.glass', {}, h('h2', {}, 'What do you want?'), h('p.dim', {}, 'Not what you should want. Say it badly, we can fix it later.'), ['Actually learn my course', 'Scroll less', 'Get fit', 'Enjoy my own life'].map((s) => h('button.sample', { onclick: () => editGoal({ title: s }) }, s))));
   fill(root, list.map((g) => {
-    const m = g.measure, now = m && measureNow(m), next = nextStep(g), left = g.by ? diffDays(today(), g.by) : null, linked = (g.habits ?? []).map(get).filter((x) => x && !x.gone), week = Array.from({ length: 7 }, (_, i) => addDays(feltDay(), i - 6)), warn = !g.done && stuck(g);
+    const m = g.measure, now = m && measureNow(m), next = nextStep(g), left = g.by ? diffDays(today(), g.by) : null, linked = (g.habits ?? []).map(get).filter((x) => x && !x.gone), week = Array.from({ length: 7 }, (_, i) => addDays(today(), i - 6)), warn = !g.done && stuck(g);
     return h('article.goal.glass', { class: g.done ? 'reached' : '', style: { '--c': color(g) } },
       h('header', {}, h('span.face', {}, face(g)), h('button.about', { onclick: () => editGoal(g) }, h('h2', {}, g.title), g.why && h('p', {}, g.why)), ring(progress(g))),
       m && h('div.measure', {}, h('span', {}, `${m.start}${m.unit}`), h('div.meter', {}, h('i', { style: { width: `${progress(g) * 100}%` } })), h('span', {}, `${m.target}${m.unit}`), h('b', {}, `${now}${m.unit} ${m.from ? 'lately' : 'now'}`), !m.from && h('button.link', { onclick: () => askNow(g) }, 'Update')),

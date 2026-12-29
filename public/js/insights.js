@@ -2,7 +2,7 @@
 import { fill, h, narrow } from './ui.js';
 import { all } from './store.js';
 import { dayOf, events, habitDays, habits, isPast, logOf, sessionFor, truth } from './plan.js';
-import { addDays, clock, dayLabel, expand, feltDay, length, parts, today } from './time.js';
+import { addDays, clock, dayLabel, expand, today, length, parts } from './time.js';
 import { MOODS, TAGS } from './tags.js';
 import { columns, figure, hideTip, line, rowsChart } from './charts.js';
 import { register } from './nav.js';
@@ -16,9 +16,9 @@ function mount(el, bar) {
 function draw() {
   if (!root) return;
   document.querySelectorAll('[data-range]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.range === days)));
-  const end = feltDay(), start = addDays(end, 1 - days), range = Array.from({ length: days }, (_, i) => addDays(start, i));
+  const end = today(), start = addDays(end, 1 - days), range = Array.from({ length: days }, (_, i) => addDays(start, i));
   const done = all('session').filter((s) => s.ended && s.outcome !== 'lost' && s.actual > 0 && s.date >= start && s.date <= addDays(end, 1)), sum = (a) => a.reduce((n, s) => n + s.actual, 0);
-  const per = new Map(range.map((d) => [d, 0])); done.forEach((s) => { const d = feltDay(new Date(s.started)); if (per.has(d)) per.set(d, per.get(d) + s.actual); });
+  const per = new Map(range.map((d) => [d, 0])); done.forEach((s) => { const d = today(new Date(s.started)); if (per.has(d)) per.set(d, per.get(d) + s.actual); });
   const mine = expand(events(), start, today()).filter((o) => o.ev.self && o.start != null && (isPast(o) || sessionFor(o))), began = mine.filter(sessionFor).length;
   const hab = habitDays(habits(), days), hd = hab.reduce((n, d) => n + d.due, 0), hx = hab.reduce((n, d) => n + d.done, 0), moods = range.map(dayOf).filter((d) => d?.mood);
   const hours = Array(24).fill(0); done.forEach((s) => { hours[new Date(s.started).getHours()] += s.actual; });

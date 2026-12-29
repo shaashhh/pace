@@ -196,13 +196,13 @@ JUDGEMENT:
 const clip = (v, n) => String(v ?? '').slice(0, n);
 
 export function buildSystem(ctx) {
-  const t = isDate(ctx.today) ? ctx.today : new Date().toISOString().slice(0, 10), felt = isDate(ctx.felt) ? ctx.felt : t;
+  const t = isDate(ctx.today) ? ctx.today : new Date().toISOString().slice(0, 10);
   // "2026-12: 29 Tue, 30 Wed, 31 Thu" says the same as three whole dates, in a third of the space
   const months = Map.groupBy(Array.from({ length: 35 }, (_, i) => addDays(t, i)), (x) => x.slice(0, 7)), dates = [...months].map(([m, l]) => `${m}: ${l.map((x) => `${x.slice(8)} ${DAY_NAMES[dow(x)].slice(0, 3)}`).join(', ')}`).join('; ');
   const part = (head, v, n) => (v ? `\n\n${head}:\n${clip(v, n)}` : ''), line = (head, v, n) => (v ? `\n${head}: ${clip(v, n)}` : '');
   return `${RULES}
 
-NOW: ${DAY_NAMES[dow(t)]} ${t}, ${clip(ctx.time, 5)}${felt !== t ? ` (for habits and day colours it is still ${felt})` : ''}
+NOW: ${DAY_NAMES[dow(t)]} ${t}, ${clip(ctx.time, 5)}
 DATES: ${dates}
 USABLE HOURS: ${clip(ctx.hours, 20)}${line('ABOUT THEM', ctx.about, 1600)}${line('PUSH STYLE', ctx.push, 10)}${line('TIME TRUTH', ctx.truth, 400)}${line('RUNNING NOW', ctx.running, 200)}
 \nCALENDAR (id | when | title | tag):\n${clip(ctx.calendar, 14000) || 'empty'}${part('DUMP (id | text)', ctx.dumpList, 2500)}${part('HABITS (id | name | when | record)', ctx.habits, 2000)}${part('GOALS (id | title | by | progress | next step)', ctx.goals, 2500)}${part('PRIORITIES (id | title | weight | linked to)', ctx.priorities, 2500)}${part('ALARMS (id | title | time | days)', ctx.alarms, 900)}${part('NOTES (id | title | start)', ctx.notes, 1800)}${line('DAILY LOG, last days', ctx.logs, 900)}${line('DAY COLOURS', ctx.moods, 600)}`;
@@ -255,7 +255,7 @@ export async function trial(d, body) {
   const c = (await freshAis(d)).find((x) => x.id === body.id), part = Math.max(0, Math.min(2, Number(body.part) || 0));
   if (!c) throw new Oops(404, 'That AI is not connected.');
   const cases = TRIAL.slice(part * PART, part * PART + PART), t0 = Date.now();
-  const system = buildSystem({ today: NOW.today, felt: NOW.today, time: NOW.time, hours: '8am to 11pm', calendar: PRETEND.map(eventLine).join('\n') });
+  const system = buildSystem({ today: NOW.today, time: NOW.time, hours: '8am to 11pm', calendar: PRETEND.map(eventLine).join('\n') });
   const r = await answered([{ ...c, model: modelsOf(c)[0] }], system, [{ role: 'user', content: `${cases.length} separate things, handle every one:\n${cases.map((x) => x.say).join('\n')}` }], { events: new Map(PRETEND.map((e) => [e.id, e])), dump: new Set(), habits: new Set(), nodes: new Set(), notes: new Set(), goals: new Set(), alarms: new Set() });
   return { results: grade(cases, r.actions), by: r.by, model: r.model, ms: Date.now() - t0 };
 }

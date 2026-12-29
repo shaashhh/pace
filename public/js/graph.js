@@ -2,7 +2,7 @@
 import { $, closeSheet, embers, fill, h, icon, narrow, reduced, sheet, toast } from './ui.js';
 import { all, get, patch, put, remove, undoable } from './store.js';
 import { slots } from './plan.js';
-import { clock, dayLabel, feltDay, today } from './time.js';
+import { clock, dayLabel, today } from './time.js';
 import { guessTag, TAGS } from './tags.js';
 import { random } from './scene.js';
 import { startFocus } from './focus.js';
@@ -204,7 +204,7 @@ function drawPanel() {
     weigh(() => get(n.id)?.weight || 3, (w) => save({ weight: w })),
     h('div.tags', { role: 'radiogroup', 'aria-label': 'Colour' }, Object.entries(TAGS).map(([k, t]) => h('button', { role: 'radio', 'aria-checked': String(n.tag === k), style: { '--c': t.color }, onclick: () => { save({ tag: k }); dirtyPanel = true; } }, h('i.dot'), t.name))), note,
     kin.length > 0 && h('div.kin', {}, h('span.dim', {}, 'Connected to'), kin.map((k) => h('button.link', { onclick: () => choose(k.id) }, k.title))),
-    h('div.row', {}, h('button.primary', { onclick: () => add({ parent: n.id }) }, icon('plus'), 'Branch'), h('button', { onclick: () => { linking = true; hint(); if (narrow()) panel.classList.remove('open'); } }, 'Link'), h('button', { onclick: () => block(n) }, 'Give it time'), h('button', { onclick: () => { if (all('dump').filter((x) => x.today === feltDay() && !x.done).length >= 3) return toast('Today already has three. Finish one first.'); toast('On today’s three.', undoable(() => put('dump', { text: n.title, tag: n.tag, today: feltDay(), at: Date.now() }))); } }, 'Do today')),
+    h('div.row', {}, h('button.primary', { onclick: () => add({ parent: n.id }) }, icon('plus'), 'Branch'), h('button', { onclick: () => { linking = true; hint(); if (narrow()) panel.classList.remove('open'); } }, 'Link'), h('button', { onclick: () => block(n) }, 'Give it time'), h('button', { onclick: () => { if (all('dump').filter((x) => x.today === today() && !x.done).length >= 3) return toast('Today already has three. Finish one first.'); toast('On today’s three.', undoable(() => put('dump', { text: n.title, tag: n.tag, today: today(), at: Date.now() }))); } }, 'Do today')),
     h('footer', {}, h('button.link', { onclick: () => startFocus({ title: n.title, tag: n.tag, step: 'The smallest piece of this. Which one?', guess: 25, date: today() }) }, 'Start now'), h('button.link', { onclick: (e) => { if (!n.done) embers(e.currentTarget, color(n)); toast(n.done ? 'Back on.' : 'Done. That one is behind you.', undoable(() => save({ done: !n.done }))); dirtyPanel = true; } }, n.done ? 'Not done' : 'Done'),
       h('button.link.warn', { onclick: () => { const undo = undoable(() => { edges.filter((e) => e.a === n.id || e.b === n.id).forEach((e) => remove(e.id)); remove(n.id); }); choose(null); toast('Gone.', undo); } }, 'Delete')));
 }
