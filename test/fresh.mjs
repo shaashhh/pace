@@ -2,6 +2,8 @@
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
+/** Playwright's own waitForFunction does not wait for an async answer. */
+const until = async (page, fn) => { for (let i = 0; i < 50; i++) { if (await page.evaluate(fn)) return; await page.waitForTimeout(100); } throw new Error(`never happened: ${fn}`); };
 const U = `http://localhost:${process.env.PORT}`, bad = [], errors = [];
 const step = async (t, fn) => { try { await fn(); console.log('ok', t); } catch (e) { bad.push(t); console.log('NOT OK', t, '->', String(e.message).split('\n').slice(0, 9).join(' ').slice(0, 330)); } };
 const b = await chromium.launch(), WED = '2026-12-30T00:39:00+05:30';
@@ -40,7 +42,7 @@ await step('a connection that froze does not stop syncing', async () => {
 });
 await step('a wifi login page does not swallow a change', async () => {
   await p.route('**/api/sync', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Log in to the wifi</h1>' })); await put(p, [ev('Kept safe', '2027-01-04', 840)]); await p.unroute('**/api/sync');
-  assert.equal(await p.evaluate(async () => (await import('/js/store.js')).unsent()), 1); await wake(p); await p.waitForFunction(async () => (await import('/js/store.js')).unsent() === 0); await wake(m); await m.waitForFunction(async () => (await import('/js/store.js')).get('e-Kept safe') || (await import('/js/store.js')).all('event').some((e) => e.title === 'Kept safe'));
+  assert.equal(await p.evaluate(async () => (await import('/js/store.js')).unsent()), 1); await wake(p); await until(p, async () => (await import('/js/store.js')).unsent() === 0); await wake(m); await until(m, async () => (await import('/js/store.js')).get('e-Kept safe') || (await import('/js/store.js')).all('event').some((e) => e.title === 'Kept safe'));
 });
 await step('two copies of Pace on one device: the sleeping one catches up', async () => {
   // written behind p's back, as another copy would while p was frozen: the shared bookmark has already moved on

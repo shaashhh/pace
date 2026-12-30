@@ -2,7 +2,7 @@
 // phone, how wide it starts (out of 60), and how to draw itself.
 import { $, embers, fill, h, icon, narrow, reduced, toast } from './ui.js';
 import { all, get, patch, put, settings, undoable } from './store.js';
-import { ahead, climbed, count, dayOf, events, firstStep, goals, habits, isDone, isNow, isOn, learnedNext, leftOver, logOf, nextStep, PEAKS, progress, recall, running, sleeping, slipped, soon, streak, three, until } from './plan.js';
+import { ahead, climbed, count, dayOf, events, firstStep, goals, habits, isDone, isNow, isOn, learnedNext, leftOver, logOf, nextStep, PEAKS, progress, recall, running, setLog, sleeping, slipped, soon, streak, three, until } from './plan.js';
 import { addDays, clock, dayLabel, DAY_NAMES, diffDays, dow, expand, today, length, nowMin, parts, span, weekStartOf } from './time.js';
 import { face, guessTag, MOODS } from './tags.js';
 import { colorOf } from './colors.js';
@@ -31,14 +31,16 @@ const logged = (k, w = 12) => ({ name: CARDS[k][0], part: 'body', w, bare: true,
 export const BLOCKS = {
   lights: { name: 'Sleep buttons', say: 'Going to sleep, I woke up. Shows itself at night and in the morning.', face: '🌙', part: 'now', w: 60, cls: 'sleepstrip',
     when: () => { const m = nowMin(), bed = get('bed')?.time ?? 1380; return Boolean(sleeping()) || (m >= 180 && m < 780 && logOf(today()).sleep == null) || m >= bed - 90 || m < 180; }, draw: (el) => fill(el, sleepPanel()) },
-  now: { name: 'Now and next', say: 'What is on, what follows, and Start.', face: '🏮', part: 'now', w: 20, cls: 'nowbox', draw(el) {
-    const run = running(), list = ahead(), timed = list.filter((o) => o.start != null), first = timed[0] ?? list[0], late = slipped(), later = first ? [] : ahead(addDays(today(), 1)).filter((o) => o.date > today());
-    const line = (o) => h('li', {}, h('button', { onclick: () => openEvent(o), style: { '--c': color(o.ev) } }, h('i.dot'), h('span', {}, o.ev.title), h('small', {}, o.start == null ? 'all day' : span(o.start, o.dur)))), rest = [...(run && first ? [first] : []), ...timed.slice(1), ...list.filter((o) => o.start == null && o !== first)];
-    fill(el, h('header', {}, h('h3', {}, run ? 'Walking' : first && isNow(first) ? 'Now' : first?.start === null ? 'Today' : 'Next'), late.length > 0 && h('button.link', { onclick: () => openLate(late) }, late.length === 1 ? 'One slipped by' : `${late.length} slipped by`)),
+  now: { name: 'Today', say: 'What is on today, and Start.', face: '🏮', part: 'now', w: 20, cls: 'nowbox', rows: '.rest li', draw(el, n = 6) {
+    const run = running(), list = ahead(), timed = list.filter((o) => o.start != null), first = timed[0] ?? list[0], late = slipped(), t = today();
+    // An empty day shows the next planned thing instead, and which day it is on.
+    const then = first || run ? [] : expand(events(), addDays(t, 1), addDays(t, 90)), next = then[0], same = next ? then.filter((o) => o.date === next.date) : [];
+    const line = (o) => h('li', {}, h('button', { onclick: () => openEvent(o), style: { '--c': color(o.ev) } }, h('i.dot'), h('span', {}, o.ev.title), h('small', {}, o.start == null ? 'all day' : span(o.start, o.dur)))), rest = [...(run && first ? [first] : []), ...timed.slice(1), ...list.filter((o) => o.start == null && o !== first)], more = first || run ? rest : same.slice(1);
+    fill(el, h('header', {}, h('h3', {}, 'Today'), late.length > 0 && h('button.link', { onclick: () => openLate(late) }, late.length === 1 ? 'One slipped by' : `${late.length} slipped by`)),
       run ? [h('h2', {}, run.title), h('div.row', {}, h('button.primary', { onclick: showFocus }, 'Back to it'), h('span.dim', {}, `${length((Date.now() - run.started) / 60000)} in`))]
         : first ? [h('h2', {}, first.ev.title), h('div.row', {}, first.ev.self && first.start != null && until(first) < 30 ? h('button.primary', { onclick: () => begin(first) }, icon('play'), 'Start') : h('button', { onclick: () => openEvent(first) }, 'Look'), h('span.dim', {}, first.start == null ? 'all day' : isNow(first) ? `${length(until(first) + first.dur)} left` : `in ${length(until(first))}`))]
-          : later.length ? [h('h2', {}, 'Nothing more today.'), h('p.dim', {}, 'Tomorrow:')] : [h('h2', {}, 'Nothing planned.'), h('p.dim', {}, "That's allowed. Or press Start on something below.")],
-      (rest.length || later.length) > 0 && h('ul.rest', {}, (rest.length ? rest : later).slice(0, 6).map(line)), h('button.link.more2', { onclick: () => openWindow('calendar') }, rest.length > 6 ? `${rest.length - 6} more in the calendar` : 'Open the calendar'));
+          : next ? [h('p.dim', {}, 'Nothing more today. Next is'), h('h2', {}, next.ev.title), h('div.row', {}, h('button', { onclick: () => openEvent(next) }, 'Look'), h('span.dim', {}, `${dayLabel(next.date)}${next.start == null ? '' : `, ${clock(next.start)}`}`))] : [h('h2', {}, 'Nothing planned.'), h('p.dim', {}, "That's allowed. Or press Start on something below.")],
+      more.length > 0 && h('ul.rest', {}, more.slice(0, n).map(line)), h('button.link.more2', { onclick: () => openWindow('calendar') }, more.length > n ? `${more.length - n} more in the calendar` : 'Open the calendar'));
   } },
   three: { name: 'Three for today', say: 'Three things. Not four.', face: '✅', part: 'now', w: 20,
     make(el) { const add = h('input', { placeholder: 'One thing that would make today count', 'aria-label': 'Add to today', maxLength: 200, enterkeyhint: 'done' }); el.append(head('Three for today', 'only three'), h('div.stacked'), h('form', { onsubmit: (e) => { e.preventDefault(); const t = add.value.trim(); if (!t) return; if (three().filter((x) => !x.done).length >= 3) return toast('Three is plenty. Finish one or drop one first.'); put('dump', { text: t, tag: guessTag(t), today: today(), at: Date.now() }); add.value = ''; } }, add)); },
@@ -70,10 +72,10 @@ export const BLOCKS = {
     const t = today(), l = [...events().filter((e) => !e.repeat && (e.tag === 'exam' || (e.start == null && e.self)) && (e.date > t || (e.date === t && (e.start ?? 1440) > nowMin()))).map((e) => ({ d: e.date, title: e.title, c: color(e), go: () => go(e.date, 'day') })), ...goals().filter((g) => !g.done && g.by >= t).map((g) => ({ d: g.by, title: g.title, c: color(g), go: () => openWindow('goals') }))].sort((a, b) => (a.d < b.d ? -1 : 1)), f = l[0], n = f && diffDays(t, f.d);
     fill(el, head('Countdown'), f ? [h('button.count', { onclick: f.go }, h('b.num3', {}, n === 0 ? 'Now' : String(n)), h('span', {}, n === 0 ? f.title : `day${n === 1 ? '' : 's'} to ${f.title}`)), l.length > 1 && h('ul.rest', {}, l.slice(1, 4).map((x) => h('li', {}, h('button', { onclick: x.go, style: { '--c': x.c } }, h('i.dot'), h('span', {}, x.title), h('small', {}, `${diffDays(t, x.d)} days`)))))] : h('p.dim', {}, 'Nothing looming. Add an exam to the calendar and it counts down here.'));
   } },
-  due: { name: 'Deadlines', say: 'Exams, submissions and goals, closest first.', face: '🎯', part: 'now', w: 20, cls: 'duebox', draw(el) {
+  due: { name: 'Deadlines', say: 'Exams, submissions and goals, closest first.', face: '🎯', part: 'now', w: 20, cls: 'duebox', rows: '.dues li', draw(el, n = 5) {
     const l = soon(), f = l[0], open = (x) => (x.goal ? openWindow('goals') : x.todo ? openWindow('todo') : go(x.date, 'day')), when = (x) => `${dayLabel(x.date).replace(/^./, (c) => c.toUpperCase())}${x.start != null ? `, ${clock(x.start)}` : ''}`;
     el.style.setProperty('--c', f ? colorOf(f.event ?? f.goal ?? f.todo) : 'var(--lamp)');
-    fill(el, head('Deadlines', l.length > 5 ? h('button.link', { onclick: () => go(today(), 'list') }, `${l.length - 5} more`) : null), f ? h('ul.dues', {}, l.slice(0, 5).map((x) => h('li', {}, h('button', { class: x.n <= 2 ? 'close' : '', style: { '--c': colorOf(x.event ?? x.goal ?? x.todo), '--near': `${Math.round(Math.max(0.04, 1 - x.n / 30) * 100)}%` }, onclick: () => open(x) },
+    fill(el, head('Deadlines', l.length > n ? h('button.link', { onclick: () => go(today(), 'list') }, `${l.length - n} more`) : null), f ? h('ul.dues', {}, l.slice(0, n).map((x) => h('li', {}, h('button', { class: x.n <= 2 ? 'close' : '', style: { '--c': colorOf(x.event ?? x.goal ?? x.todo), '--near': `${Math.round(Math.max(0.04, 1 - x.n / 30) * 100)}%` }, onclick: () => open(x) },
       h('span.dnum', {}, h('b.num3', {}, x.n === 0 ? '0' : String(x.n)), h('small', {}, x.n === 1 ? 'day' : 'days')), h('span.dwhat', {}, h('b', {}, x.title), h('small', {}, when(x)), h('i.fuse', {}, h('i')))))))
       : [h('p.idea', {}, 'Nothing closing in.'), h('p.dim', {}, 'Exams, goals with a date, and blocks named "due", "assignment" or "submission" gather here.')]);
   } },
@@ -94,9 +96,9 @@ export const BLOCKS = {
     fill(el, head('This week', h('button.link', { onclick: () => go(today(), 'week') }, 'Open')), h('div.weekmini', {}, Array.from({ length: 7 }, (_, i) => addDays(a, i)).map((d) => h('button', { class: d === today() ? 'now' : d < today() ? 'gone' : '', 'aria-label': `${dayLabel(d)}, ${list.filter((o) => o.date === d).length} planned`, onclick: () => go(d, 'day') }, h('small', {}, DAY_NAMES[dow(d)][0]), h('b', {}, String(parts(d).d)), h('span.tower', {}, list.filter((o) => o.date === d).map((o) => (o.start == null ? h('i.whole', { style: { '--c': color(o.ev) } }) : h('i', { title: o.ev.title, style: { '--c': color(o.ev), top: `${(Math.max(0, o.start - lo) / (hi - lo)) * 100}%`, height: `${Math.max(5, (Math.min(o.dur, hi - o.start) / (hi - lo)) * 100)}%` } }))))))));
   } },
   month: { name: 'Month', say: 'A small month. Tap a day to open it.', face: '📅', part: 'now', w: 20, draw(el) { if (!month || seen !== today()) { if (!month || month.slice(0, 7) === seen.slice(0, 7)) month = today(); seen = today(); } fill(el, mini(month, { pick: (d) => go(d, 'day'), turn: (d) => { month = d; again_(); }, name: (d) => go(d, 'month') })); } },
-  todo: { name: 'To do', say: 'The few that matter now, and a box for the next one.', face: '📝', part: 'now', w: 20, cls: 'todobox',
+  todo: { name: 'To do', say: 'The few that matter now, and a box for the next one.', face: '📝', part: 'now', w: 20, cls: 'todobox', rows: '.todo',
     make(el) { el.append(h('header', {}, h('h3', {}, 'To do'), h('button.link', { onclick: () => openWindow('todo') }, 'All')), h('div.stacked'), addBox({ hint: 'Add one' })); },
-    draw(el) { const t = today(), l = todos().filter((x) => !x.done), n = l.filter((x) => isToday(x, t) || (x.due && x.due < t)).length; $('header .link', el).textContent = l.length > 4 ? `All ${l.length}` : 'All'; fill($('.stacked', el), n > 0 && h('p.leftover', {}, h('b.num3', {}, String(n)), h('span', {}, 'for today')), l.length ? topOf(l, t).map((x) => row(x, true)) : h('p.idea', {}, 'Nothing waiting.')); } },
+    draw(el, most = 4) { const t = today(), l = todos().filter((x) => !x.done), n = l.filter((x) => isToday(x, t) || (x.due && x.due < t)).length; $('header .link', el).textContent = l.length > most ? `All ${l.length}` : 'All'; fill($('.stacked', el), n > 0 && h('p.leftover', {}, h('b.num3', {}, String(n)), h('span', {}, 'for today')), l.length ? topOf(l, t, most).map((x) => row(x, true)) : h('p.idea', {}, 'Nothing waiting.')); } },
   wake: { name: 'Wake-up', say: 'The next alarm, with skip and later.', face: '⏰', part: 'body', w: 30, cls: 'wakecard', draw(el) { fill(el, [...wakeCard().childNodes]); } },
   climb: { name: 'The climb', say: 'Every metre so far, and the next real peak.', face: '⛰️', part: 'good', w: 30, draw(el) {
     const c = climbed(), from = c.past?.[0] ?? 0, p = Math.min(1, (c.m - from) / (c.next[0] - from)); fill(el, head('The climb'), h('p.leftover', {}, h('b.num3', {}, `${c.m.toLocaleString('en-IN')} m`), h('span', {}, c.m >= c.next[0] ? 'Higher than Everest. Now what?' : `${(c.next[0] - c.m).toLocaleString('en-IN')} m below ${c.next[1]}`)), h('div.meter', {}, h('i', { style: { width: `${p * 100}%`, background: 'var(--lamp)' } })), h('div.peaks', {}, PEAKS.map(([m, n]) => h('span', { class: c.m >= m ? 'past' : '' }, c.m >= m ? '⛰️ ' : '', n)))); } },
@@ -118,5 +120,12 @@ export const BLOCKS = {
       el.append(head('Breathe'), b); }, draw() {} },
 };
 export const DEFAULT = ['lights', 'now', 'three', 'joy', 'habits', 'recall', 'sleep', 'screen', 'water', 'study', 'move', 'goals'].map((id) => ({ id, w: BLOCKS[id].w }));
+const left = () => { const t = today(); return todos().filter((x) => !x.done && (isToday(x, t) || (x.due && x.due < t))).length || ''; };
+/** Widgets that also make sense as an icon: what the small badge says, and what a tap does when it is not simply to open. */
+export const TINY = {
+  lights: {}, three: { say: () => three().filter((x) => !x.done).length || '' }, joy: {}, habits: { say: () => { const t = today(), d = habits().filter((x) => isOn(x, t)); return d.length ? `${d.filter((x) => isDone(x, t)).length}/${d.length}` : ''; } }, todo: { say: left }, due: { say: () => (soon()[0] ? `${soon()[0].n}d` : '') }, countdown: { say: () => (soon()[0] ? `${soon()[0].n}d` : '') },
+  sleep: { say: () => (logOf(today()).sleep != null ? `${logOf(today()).sleep}h` : '') }, screen: { say: () => (logOf(today()).screen != null ? `${logOf(today()).screen}h` : '') }, study: {}, move: {}, timer: {}, pick: {}, month: { say: () => String(parts(today()).d) }, note: {}, sticky: {}, breathe: {}, wake: {}, goals: {},
+  water: { say: () => String(logOf(today()).water ?? 0), tap: (from) => { const n = (logOf(today()).water ?? 0) + 1; embers(from, '#7cc4ee'); toast(`${n} of 8 glasses.`, undoable(() => setLog(today(), { water: n }))); } },
+};
 /** Dump grew into To do: a page that had one gets the other. */
 export const layout = () => { const seen = new Set(); return (settings().home ?? DEFAULT).map((x) => (x.id === 'dump' ? { ...x, id: 'todo' } : x)).filter((x) => BLOCKS[x.id] && !seen.has(x.id) && seen.add(x.id)); };

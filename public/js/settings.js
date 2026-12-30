@@ -4,6 +4,7 @@ import { toHHMM, toMin, today } from './time.js';
 import { readIcs, writeIcs } from './ics.js';
 import { setAi } from './talk.js';
 import { editSubjects } from './colors.js';
+import { drawPush, turnOff } from './push.js';
 import { QUOTES } from './quotes.js';
 import { openAlarms } from './ring.js';
 import { KINDS } from './tags.js';
@@ -33,12 +34,10 @@ export async function openSettings() {
       h('label.field', {}, h('span', {}, 'When I dodge things'), h('select', { onchange: (e) => setSettings({ push: e.target.value }) }, [['calm', 'Stay calm'], ['mix', 'Calm first, blunter each time'], ['blunt', 'Just be blunt']].map(([v, t]) => h('option', { value: v, selected: (s.push ?? 'calm') === v }, t)))),
       h('label.field', {}, h('span', {}, 'Open Pace on'), h('select', { onchange: (e) => setSettings({ open: e.target.value }) }, [['today', 'Today'], ['calendar', 'Calendar']].map(([v, t]) => h('option', { value: v, selected: (s.open ?? 'today') === v }, t))))),
     section('Quotes and colours', h('div.row', {}, h('button', { onclick: editQuotes }, 'Quotes'), h('button', { onclick: editSubjects }, 'Subjects'))),
+    section('Notifications', push),
     section('Alarms', h('div.row', {}, h('button', { onclick: openAlarms }, 'Open alarms'))),
     section('Assistant', ai),
-    section('Nudges on this device', push),
     section('Your usable hours', h('p.dim', {}, 'When I pick a time for you, I stay inside these.'), h('div.line', {}, time('dayStart'), h('span.dim', {}, 'to'), time('dayEnd'))),
-    section('Evening question', h('p.dim', {}, 'A nudge to colour the day, unless you already have.'), h('div.line', {}, h('label.check', {}, h('input', { type: 'checkbox', checked: s.evening !== false, onchange: (e) => setSettings({ evening: e.target.checked }) }), 'Ask me at'),
-      h('input', { type: 'time', value: toHHMM(s.eveningAt ?? 1320), 'aria-label': 'Evening question at', onchange: (e) => { const v = toMin(e.target.value); if (v != null) setSettings({ eveningAt: v }); } }))),
     section('Year wall', h('label.check', {}, h('input', { type: 'checkbox', checked: Boolean(s.redDays), onchange: (e) => setSettings({ redDays: e.target.checked, from: s.from ?? today() }) }), 'Turn days I forget to mark red'), h('p.dim', {}, 'From the day you switch it on. Off, they stay dark.')),
     section('Week starts on', h('select', { 'aria-label': 'Week starts on', onchange: (e) => setSettings({ weekStart: +e.target.value }) }, [[1, 'Monday'], [0, 'Sunday']].map(([v, t]) => h('option', { value: String(v), selected: s.weekStart === v }, t)))),
     section('Backup', h('p.dim', {}, 'Save everything to a file. Load a Pace file, or an .ics from Google Calendar or college; it adds to what you have.'),
@@ -120,27 +119,6 @@ async function testAi(x, out, btn) {
   finally { btn.disabled = false; }
 }
 
-async function drawPush(box) {
-  const can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-  if (!can) return box.replaceChildren(h('p.dim', {}, "This browser can't do notifications. Use Chrome or Edge."));
-  const reg = await navigator.serviceWorker.getRegistration(), sub = await reg?.pushManager.getSubscription();
-  const redo = () => drawPush(box);
-  if (sub && Notification.permission === 'granted') {
-    return box.replaceChildren(h('p', {}, 'On. I nudge you when a block starts, even when Pace is closed. There is no snooze.'), h('div.row', {},
-      h('button', { onclick: async () => { try { const r = await api('push/test', {}); toast(r.sent ? 'Sent. Look at your notifications.' : "It didn't go through. Turn nudges off and on again."); } catch (e) { toast(e.message); } } }, 'Send a test'),
-      h('button.link.warn', { onclick: async () => { try { await api('push/off', { endpoint: sub.endpoint }); await sub.unsubscribe(); } catch (e) { toast(e.message); } redo(); } }, 'Turn off')));
-  }
-  box.replaceChildren(h('p.dim', {}, 'A buzz when a block starts, with Start and Move it. Turn it on on your phone too.'), h('div.row', {}, h('button.primary', { onclick: async () => {
-    try {
-      if (await Notification.requestPermission() !== 'granted') return toast('Notifications are blocked for Pace. Allow them in the browser settings.');
-      const { key } = await api('push'), r = await navigator.serviceWorker.ready;
-      const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-      const made = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
-      await api('push/on', { endpoint: made.endpoint });
-    } catch (e) { toast(e.code ? e.message : "This browser wouldn't turn on notifications."); }
-    redo();
-  } }, 'Turn on')));
-}
 
 function save() {
   const items = KINDS.flatMap((kind) => all(kind).map(({ id, ...data }) => ({ kind, id, data })));
@@ -173,6 +151,7 @@ function saveIcs() {
 async function leave() {
   await sync();
   if (unsent() && !confirm(`${unsent()} changes haven't reached the server and will be lost. Sign out anyway?`)) return;
+  await turnOff().catch(() => {}); // a signed-out device must not go on showing the plan
   try { await api('logout', {}); } catch { /* offline: still clear this device */ }
   forget();
   location.replace('/');

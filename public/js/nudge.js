@@ -11,6 +11,7 @@ import { handleRing } from './ring.js';
 import { moveIt, openEvent, shrink } from './event.js';
 import { showFocus, startFocus } from './focus.js';
 import { go } from './calendar.js';
+import { editTodo } from './todo.js';
 
 const seen = new Set(JSON.parse(sessionStorage.getItem('pace-seen') || '[]'));
 const begin = (o) => startFocus({ title: o.ev.title, tag: o.ev.tag, step: firstStep(o.ev), guess: o.dur, eventId: o.id, date: o.date });
@@ -40,7 +41,8 @@ export function handle(go_) {
   if (go_.kind === 'five') return showFocus();
   if (go_.kind === 'alarm') return handleRing(go_);
   if (go_.kind === 'habit') return openWindow('today');
-  if (go_.kind === 'todo') return openWindow('todo');
+  if (go_.kind === 'todo') { openWindow('todo'); const x = go_.todo && get(go_.todo); return void (x && go_.action === 'open' && editTodo(x)); }
+  if (['morning', 'check', 'test', 'plain'].includes(go_.kind)) return openWindow('today');
   if (go_.kind === 'day' && go_.date) return MOODS[go_.action] ? colorDay(go_.date, go_.action) : openDay(go_.date);
   const ev = go_.event && get(go_.event);
   if (!ev || !go_.date || !occursOn(ev, go_.date)) return;

@@ -33,9 +33,9 @@ async function route(req, env, url) {
     case 'GET /api/push': return json({ key: (await push.keys(d)).pub });
     case 'POST /api/push/on': await push.subscribe(d, body, url); return json({ ok: true });
     case 'POST /api/push/off': await push.unsubscribe(d, body); return json({ ok: true });
-    case 'POST /api/push/test':
-      await push.addNudge(d, `test|${Date.now()}`, { kind: 'test', title: 'Pace', body: 'Good. I can reach you.' });
-      return json({ sent: await push.sendAll(d) });
+    case 'POST /api/push/test': return json(await push.test(d, body));
+    case 'POST /api/push/act': await push.act(d, body); return json({ ok: true });
+    case 'GET /api/push/devices': return json(await push.devices(d));
     case 'GET /api/bell': return json(await push.getBell(d));
     case 'POST /api/bell': return json(await push.setBell(d, body, url));
     case 'POST /api/bell/test': await push.testBell(d); return json({ ok: true });

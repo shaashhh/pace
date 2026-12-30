@@ -22,6 +22,13 @@ plain words, and keep it that way.
   the word is in its name, or by hand (`subject`: an id, or '' for none). Exams keep theirs.
 - Quotes: `quotes.js`. Only add a real person's line when its source can be found; Pace's own have no name.
   The Deadlines widget reads `soon()` in `plan.js`.
+- Notifications: `public/js/reminders.js` decides what is due (pure; Settings and the tests run whole days through
+  it), `src/push.js` asks it every minute and sends, `src/webpush.js` seals each one for its device (RFC 8291, checked
+  against the standard's example), `sw.js` shows it and handles its buttons, `public/js/push.js` is turning it on and
+  Settings. A new kind of reminder is a few lines in `due()`: give it a `key` (once) and a `tag` (replaces the last).
+- Today's layout: `settle`/`settleRows` in `today.js`. `home` holds `{ id, w, h?, tiny? }`, widths out of 60. With no `h`
+  or `tiny` anywhere CSS does it all; otherwise rows are 8px steps. `rows` on a block lets its list fill the box; `TINY`
+  in `blocks.js` lists what may be an icon.
 - Alarms: `public/js/alarms.js` decides what is due for both sides; the server rings the phone
   through ntfy (`src/push.js`), the open app rings by itself (`ring.js`, also the Alarms window). Loud ones repeat until
   `answered` is written in that day's `log`. `only` on an alarm changes single days. The ntfy
@@ -51,6 +58,7 @@ picked to stay apart for colour-blind eyes; unmarked days stay dark unless switc
 
 Checks: `npm test`. With `npm run dev` running on an empty database: `npm run test:e2e`.
 `test/push.mjs` covers notifications, `calendar.mjs` dragging and zoom, `home.mjs` editing Today, `ai.mjs` several AIs, `fresh.mjs` stale data,
-`look.mjs` quotes and colours, `todo.mjs` the to-do list, and
+`look.mjs` quotes and colours, `todo.mjs` the to-do list,
+`sizes.mjs` resizing and icons, and
 `windows.mjs` the other windows; each needs its
 own empty server (`PORT`, and `STATE` for its `--persist-to` folder).

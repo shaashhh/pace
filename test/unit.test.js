@@ -82,12 +82,12 @@ test('nudges: at the start for your own blocks, early for exams, once each', asy
     { id: 'nt', title: 'Early class', date: '2026-12-29', start: 5, dur: 60, tag: 'class' },
   ];
   const go = (min, sessions = [], settings = {}) => due({ events, sessions, settings, date: t, min, at: 1e12 }).map((n) => `${n.kind}:${n.event}`);
-  assert.deepEqual(go(599), []);
-  assert.deepEqual(go(600), ['start:st', 'heads-up:ex']);
-  assert.deepEqual(go(603), []);
+  assert.deepEqual(go(589), []); assert.deepEqual(go(590), ['heads-up:st']);
+  assert.deepEqual(go(600), ['start:st', 'heads-up:ex']); assert.deepEqual(go(604), []);
+  assert.deepEqual(go(610), ['start:st']); assert.deepEqual(go(690), ['heads-up:ex']); // still not begun; the exam in half an hour
   assert.deepEqual(go(600, [{ id: 's', eventId: 'st', date: t, ended: 1 }]), ['heads-up:ex']);
-  assert.deepEqual(go(600, [], { nudges: false }), []);
-  assert.deepEqual(go(1430), ['heads-up:nt']);
+  assert.deepEqual(go(600, [], { nudges: false }), []); assert.deepEqual(go(600, [], { notify: { blocks: false } }), ['heads-up:ex']); assert.deepEqual(go(570, [], { notify: { lead: 30 } }), ['heads-up:st']);
+  assert.deepEqual(go(1435), ['heads-up:nt']); // 12:05am, told on the evening before
   assert.deepEqual(go(60, [{ id: 's', eventId: null, date: t, started: 1e12 - 5.5 * 60000 }]), ['five:null']);
 
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -169,12 +169,12 @@ test('the app is stamped and lists every file (run `npm run stamp` if this fails
 test('alarms: come back until answered, stay quiet after', async () => {
   const { due, push, dodged, ringBell } = await import('../src/push.js');
   const wake = { id: 'wake', title: 'Wake up', time: 300, days: [], loud: true, on: true }, bed = { id: 'bed', title: 'Phone down', time: 1380, days: [], loud: false, on: true };
-  const go = (min, x = {}) => due({ alarms: [wake, bed], date: t, min, at: 1e12, settings: { evening: false, name: 'Sam' }, ...x }).map((n) => `${n.key}:${n.loud}`);
+  const go = (min, x = {}) => due({ alarms: [wake, bed], date: t, min, at: 1e12, settings: { evening: false, name: 'Sam', notify: { alarms: true } }, ...x }).map((n) => `${n.key}:${n.loud}`);
   assert.deepEqual(go(299), []); assert.deepEqual(go(300), [`r|wake|${t}|300|0:true`]); assert.deepEqual(go(305), [`r|wake|${t}|300|2:true`]); assert.deepEqual(go(330), []);
   assert.deepEqual(go(302, { logs: [{ id: `l-${t}`, answered: ['wake'] }] }), []);
   assert.deepEqual(go(300, { alarms: [{ ...wake, on: false }] }), []); assert.deepEqual(go(300, { alarms: [{ ...wake, days: [0] }] }), []);
   assert.deepEqual(go(1350), [`r|bed|${t}|soon:false`]); assert.deepEqual(go(1380), [`r|bed|${t}:false`]);
-  assert.deepEqual(go(300, { settings: { nudges: false } }).length, 1, 'alarms ignore the nudge switch');
+  assert.deepEqual(go(300, { settings: { nudges: false, notify: { alarms: true } } }).length, 1, 'alarms ignore the nudge switch');
 
   const block = (id, date) => ({ id, title: 'Thermo', date, start: 600, dur: 30, tag: 'study', self: true, step: 'Open it.' }), evs = [block('a', '2026-12-26'), block('b', '2026-12-27'), block('c', t)];
   assert.equal(dodged(evs, [], evs[2], t, 600), 2); assert.equal(dodged(evs, [{ eventId: 'b', date: '2026-12-27' }], evs[2], t, 600), 1);
@@ -287,7 +287,36 @@ test('to-dos: reading a line, repeating, grouping', async () => {
   const x = [{ id: 1, due: '2026-12-20' }, { id: 2, due: T }, { id: 3, today: T, due: '2026-12-20' }, { id: 4, due: '2027-01-02' }, { id: 5, due: '2027-03-01' }, { id: 6, at: 1 }, { id: 7, at: 2 }, { id: 8, at: 0, star: true }, { id: 9, done: true }];
   assert.deepEqual(group(x, T).map(([k, , i]) => [k, i.map((q) => q.id)]), [['late', [1]], ['today', [3, 2]], ['week', [4]], ['later', [5]], ['any', [8, 7, 6]]]); assert.deepEqual(topOf(x, T).map((q) => q.id), [3, 2, 1, 4]);
   const { due } = await import('../src/push.js'), at = (min, todos) => due({ todos, date: T, min, at: 1e12 }).map((n) => n.title);
-  assert.deepEqual([at(540, [{ id: 'a', text: 'Report', due: T }, { id: 'b', text: 'Fees', due: T }, { id: 'c', text: 'Old', due: '2026-12-01' }]), at(540, [{ id: 'a', text: 'Report', due: T, done: true }]), at(1020, [{ id: 'a', text: 'Report', due: T, time: 1020 }])], [['2 due today'], [], ['Report']]);
+  assert.deepEqual([at(540, [{ id: 'a', text: 'Report', due: T }, { id: 'b', text: 'Fees', due: T }, { id: 'c', text: 'Old', due: '2026-12-01' }]), at(540, [{ id: 'a', text: 'Report', due: T, done: true }]), at(1020, [{ id: 'a', text: 'Report', due: T, time: 1020 }])], [['Today: 2 to-dos'], [], ['Report']]);
   const a = checkActions([{ type: 'add_dump', text: 'Report', due: '2027-01-01', time: '17:00', star: true, steps: ['Outline'] }, { type: 'change_dump', id: 'd', set: { due: null, star: false } }, { type: 'change_dump', id: 'd', set: { due: 'soon' } }], { events: new Map(), dump: new Set(['d']) });
   assert.deepEqual([a.actions[0].item.due, a.actions[0].item.time, a.actions[0].item.star, a.actions[0].item.steps, a.actions[1].set, a.problems.length], ['2027-01-01', 1020, true, [{ t: 'Outline', done: false }], { due: null, star: false }, 1]);
+});
+
+test('notifications are sealed the way the standard says, and only that device can read them', async () => {
+  const { seal, unb64, b64 } = await import('../src/webpush.js');
+  // the worked example in RFC 8291, appendix A
+  const pub = 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8', raw = unb64(pub), jwk = (d) => ({ kty: 'EC', crv: 'P-256', x: b64(raw.slice(1, 33)), y: b64(raw.slice(33)), ...(d ? { d } : {}) }), DH = { name: 'ECDH', namedCurve: 'P-256' };
+  const pair = { publicKey: await crypto.subtle.importKey('jwk', jwk(), DH, true, []), privateKey: await crypto.subtle.importKey('jwk', jwk('yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw'), DH, true, ['deriveBits']) };
+  const box = await seal('When I grow up, I want to be a watermelon', { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' }, { pair, salt: unb64('DGv6ra1nlYgDCS1FRnbzlw') });
+  assert.equal(b64(box), 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+});
+
+test('a whole day of notifications: the right ones, in order, once each, never a flood', async () => {
+  const { rest, due } = await import('../public/js/reminders.js'), D = '2027-01-08', H = 3600000; // a Friday
+  const data = { date: D, min: 0, at: 1e12, settings: { dayStart: 480, push: 'mix' }, events: [
+    { id: 'lab', title: 'Thermo lab', date: D, start: 600, dur: 120, tag: 'class' }, { id: 'st', title: 'Study statistics', date: D, start: 1020, dur: 50, tag: 'study', self: true, step: 'Open unit 3.' }, { id: 'no', title: 'Quiet one', date: D, start: 900, dur: 30, tag: 'life', alert: -1 },
+    { id: 'ex', title: 'Statistics exam', date: '2027-01-11', start: 840, dur: 180, tag: 'exam' }, { id: 'e2', title: 'Mechanics exam', date: '2027-01-09', start: 840, dur: 180, tag: 'exam' }],
+  todos: [{ id: 'a', text: 'Return book', due: D }, { id: 'b', text: 'Lab report', due: D, time: 1020 }, { id: 'c', text: 'Pay fees', due: '2027-01-15' }], goals: [{ id: 'g', title: 'Finish CAD', by: '2027-01-11' }], habits: [{ id: 'h', name: 'Read', days: [], time: 1290 }] };
+  const day = rest(data).map(([m, n]) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} ${n.title}`);
+  assert.deepEqual(day, ['8:00 Today: 2 blocks, 1 to-do', '9:50 Thermo lab', '16:00 Lab report', '16:50 Study statistics', '17:00 Study statistics', '17:00 Lab report', '17:10 Study statistics', '18:00 Statistics exam: in 3 days, Mon 11 Jan', '20:00 Tomorrow: Mechanics exam', '21:30 Read', '22:00 How was today?'].map((x) => (x.startsWith('8:00') ? '8:00 Today: 3 blocks, 1 to-do' : x)));
+  const morning = due({ ...data, min: 480 })[0]; assert.match(morning.body, /^10am {2}Thermo lab\n3pm {2}Quiet one\n5pm {2}Study statistics\nTo do: Return book\nMechanics exam: tomorrow\nStatistics exam: in 3 days/);
+  assert.match(due({ ...data, min: 1080 })[0].body, /Finish CAD: in 3 days.*\nPay fees: in 7 days.*\nStill open today: Return book/);
+  // a clock that skips a minute loses nothing; one that asks twice changes nothing
+  const keys = (step) => { const s = new Set(); for (let m = 0; m < 1440; m += step) due({ ...data, min: m, at: 1e12 + m * 60000 }).forEach((n) => s.add(n.key)); return [...s].sort(); }; assert.deepEqual(keys(3), keys(1));
+  // "going to sleep" at 1am and never "I woke up": the early hours are quiet, a class still gets through, and the day is not lost
+  const night = [{ id: 'n', bed: 1e12 + H, up: null }], asleep = rest({ ...data, events: [...data.events, { id: 'cl', title: 'Early class', date: D, start: 375, dur: 60, tag: 'class' }, { id: 'se', title: 'Early study', date: D, start: 370, dur: 60, tag: 'study', self: true }], nights: night }).map(([, n]) => n.title);
+  assert.deepEqual(asleep.slice(0, 2), ['Early class', 'Today: 3 blocks, 1 to-do']); assert.ok(!asleep.includes('Early study')); assert.equal(asleep.length, day.length + 1);
+  assert.equal(rest({ ...data, settings: { nudges: false } }).length, 0); assert.deepEqual(rest({ ...data, settings: { evening: false, notify: { blocks: false, todos: false, deadlines: false, habits: false, morning: false } } }), []);
+  // loud alarms are left to a real alarm clock unless asked for
+  const wake = { alarms: [{ id: 'wake', title: 'Wake up', time: 300, days: [], loud: true }, { id: 'med', title: 'Tablet', time: 300, days: [] }], date: D, min: 300, at: 1e12 }; assert.deepEqual(due(wake).map((n) => n.title), ['Tablet']); assert.equal(due({ ...wake, settings: { notify: { alarms: true } } }).length, 2);
 });

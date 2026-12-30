@@ -30,6 +30,12 @@ sentences. With no AI, plain sentences like "yoga 4-5pm every tuesday this month
 Keys are stored in your database and never sent back to a browser. Never put it in
 this repository.
 
+## Notifications
+
+Settings, then Notifications, on each device you want them on. On an Android phone, install Pace
+from Chrome's menu first and let Chrome use the battery without limits. What is sent is sealed
+for that device: the push service in between cannot read it.
+
 ## Loud alarms (optional)
 
 A web page cannot ring a sleeping phone, so Pace asks the free

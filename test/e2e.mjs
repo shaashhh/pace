@@ -5,6 +5,8 @@ import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
+/** Playwright's own waitForFunction does not wait for an async answer. */
+const until = async (page, fn) => { for (let i = 0; i < 50; i++) { if (await page.evaluate(fn)) return; await page.waitForTimeout(100); } throw new Error(`never happened: ${fn}`); };
 const URL_ = 'http://localhost:8787', SHOTS = process.env.SHOTS, EXAMS = process.env.EXAMS;
 const shot = (p, n) => (SHOTS ? p.screenshot({ path: `${SHOTS}/${n}.png` }) : null);
 const step = (t) => console.log('ok', t);
@@ -30,7 +32,7 @@ await p.getByLabel('Passphrase', { exact: true }).fill('correct horse'); await p
 await p.waitForSelector('.app'); await p.locator('[data-window=calendar]').click(); step('claimed with a passphrase');
 
 const say = async (pg, t) => { if (!(await pg.locator('#say').isVisible())) await pg.locator('.fab').click(); await pg.locator('#say').fill(t); await pg.locator('#say').press('Enter'); };
-await say(p, 'have yoga from 4-5pm every tuesday this month, team meet at 8 pm tomorrow');
+await say(p, 'have yoga from 4-5pm every tuesday for 5 weeks, team meet at 8 pm tomorrow');
 await p.waitForSelector('.offer.pending'); assert.equal(await p.locator('.offer.pending .item').count(), 2);
 await p.getByRole('button', { name: 'Yes, all 2' }).click(); await p.waitForSelector('.toast'); step('plain sentences work with no AI');
 await say(p, 'buy graph sheets'); await p.locator('[data-window=notes]').click(); await p.locator('.dumpcol .todo', { hasText: 'Buy graph sheets' }).waitFor(); await p.locator('[data-window=calendar]').click(); step('dump keeps a loose thought');
@@ -105,7 +107,7 @@ await m.clock.runFor(3000); await m.waitForTimeout(500);
 await p.evaluate(async () => { const s = await import('/js/store.js'); await s.sync(); (await import('/js/calendar.js')).go((await import('/js/time.js')).today(), 'week'); });
 assert.equal(await p.locator('.block', { hasText: 'Gym' }).getByText('8–9pm').count(), 0); step('a move on the phone reaches the laptop');
 await m.locator('[data-mode=month]').click(); await shot(m, '14-phone-month'); await m.locator('[data-mode=three]').click(); await shot(m, '15-phone-3day');
-await m.waitForFunction(async () => Boolean(await caches.match('/js/year.js')));
+await until(m, async () => Boolean(await caches.match('/js/year.js')));
 await m.context().setOffline(true); await m.reload(); await m.waitForSelector('.app'); await m.evaluate(async () => (await import('/js/store.js')).put('dump', { text: 'offline thought', at: Date.now() }, 'offthought')); await m.context().setOffline(false);
 await m.evaluate(async () => (await import('/js/store.js')).sync()); await p.evaluate(async () => (await import('/js/store.js')).sync()); assert.equal(await p.evaluate(async () => (await import('/js/store.js')).get('offthought')?.text), 'offline thought'); step('works offline, syncs after');
 

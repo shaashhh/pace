@@ -3,6 +3,7 @@ import { all, get, put, settings } from './store.js';
 import { addDays, clock, DAY_NAMES, diffDays, dow, eventLine, expand, today, freeSlots, length, nowMin } from './time.js';
 import { asleep, nextRing, slept, timeOn, wakeUp } from './alarms.js';
 import { MOODS, TAGS } from './tags.js';
+import { closing } from './reminders.js';
 
 export const events = () => all('event');
 export const running = () => all('session').filter((s) => !s.ended).sort((a, b) => b.started - a.started)[0] ?? null;
@@ -205,19 +206,7 @@ export const learnedNext = (level) => addDays(today(), GAPS[Math.min(level, GAPS
 export const addLearned = (text, title = '') => put('learn', { text, title, date: today(), level: 0, next: learnedNext(0), at: Date.now() });
 
 /* ---------- what is close enough to matter ---------- */
-const DUE = /\b(?:deadline|due|submit|submission|assignment|report|viva|quiz|test|exam|interview|presentation|last (?:date|day)|fees?|registration)\b/i;
-/** Exams, goals and other deadlines in the days ahead, nearest first. */
-export function soon(days = 60) {
-  const t = today(), m = nowMin(), out = [];
-  for (const o of expand(events(), t, addDays(t, days))) {
-    const e = o.ev, n = diffDays(t, o.date), exam = e.tag === 'exam';
-    if ((e.repeat && !exam) || (o.date !== e.date && !e.repeat) || (!exam && !DUE.test(e.title)) || (n === 0 && o.start != null && o.start + o.dur <= m)) continue;
-    if (sessionFor(o)?.outcome !== 'done') out.push({ title: e.title, date: o.date, n, start: o.start, event: e });
-  }
-  for (const x of all('dump')) if (!x.done && x.due && x.due >= t && diffDays(t, x.due) <= days && !x.repeat) out.push({ title: x.text, date: x.due, n: diffDays(t, x.due), start: x.time ?? null, todo: x });
-  for (const g of goals()) if (!g.done && g.by && g.by >= t && diffDays(t, g.by) <= days) out.push({ title: g.title, date: g.by, n: diffDays(t, g.by), start: null, goal: g });
-  return out.sort((a, b) => a.n - b.n || (a.start ?? -1) - (b.start ?? -1));
-}
+export const soon = (days = 60) => closing({ events: events(), sessions: all('session'), todos: all('dump'), goals: goals(), date: today(), min: nowMin(), days });
 
 /* ---------- something to say ---------- */
 export function voice() {

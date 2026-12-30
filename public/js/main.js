@@ -22,6 +22,7 @@ import './insights.js';
 import { nav, drawWindow, openWindow, WINDOWS } from './nav.js';
 import { paintHour, paintPeak } from './peak.js';
 import { dayCount } from './plan.js';
+import { keepPush, knowPush } from './push.js';
 
 const talk = (on) => (on ? openTalk() : document.body.classList.remove('talking'));
 
@@ -110,14 +111,14 @@ async function main() {
   startSync().then(() => {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (net.state === 'ok' && settings().tz !== tz) setSettings({ tz });
-    tidy(); sweep();
+    tidy(); sweep(); knowPush().then(keepPush).then(draw);
     if (location.hash.startsWith('#go=')) {
       try { handle(JSON.parse(decodeURIComponent(location.hash.slice(4)))); } catch { /* ignore */ }
       history.replaceState(null, '', '/');
     }
   });
   woke = Date.now(); api('ai').then((c) => setAi(c.connected)).catch(() => {});
-  navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.go) sync().then(() => handle(e.data.go)); });
+  navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.changed) sync(); if (e.data?.go) sync().then(() => handle(e.data.go)); });
   addEventListener('keydown', keysDown);
   let w = innerWidth, thin = narrow();
   addEventListener('resize', () => {

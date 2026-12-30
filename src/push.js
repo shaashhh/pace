@@ -1,53 +1,53 @@
-// Nudges. A cron runs every minute, works out what is due in the owner's timezone,
-// and sends an empty push. The device then fetches the text, so nothing about the
-// plan passes through Google's or Mozilla's push servers.
-import { asleep, ringing, wakeUp } from '../public/js/alarms.js';
+// Notifications. A cron runs every minute, asks reminders.js what is due in the owner's
+// timezone, and sends each one, sealed, to every device that said yes.
+import { wakeUp } from '../public/js/alarms.js';
+import { due, NOTIFY } from '../public/js/reminders.js';
+import { nextDue } from '../public/js/tasks.js';
+import { addDays } from '../public/js/time.js';
 import { sync } from './sync.js';
 import { getMeta, setMeta, Oops } from './db.js';
-import { clock, expand, addDays, diffDays, dow, length } from '../public/js/time.js';
-
-const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const text = (o) => new TextEncoder().encode(JSON.stringify(o));
-const EC = { name: 'ECDSA', namedCurve: 'P-256' };
+import { makeKeys, send } from './webpush.js';
+export { due };
+export { dodged, push } from '../public/js/reminders.js';
+export { vapidHeader } from './webpush.js';
 
 export async function keys(d) {
   let k = await getMeta(d, 'vapid');
-  if (!k) {
-    const pair = await crypto.subtle.generateKey(EC, true, ['sign', 'verify']);
-    const fresh = { pub: b64(await crypto.subtle.exportKey('raw', pair.publicKey)), jwk: await crypto.subtle.exportKey('jwk', pair.privateKey) };
-    await d.prepare("INSERT OR IGNORE INTO meta (k, v) VALUES ('vapid', ?)").bind(JSON.stringify(fresh)).run();
-    k = await getMeta(d, 'vapid');
-  }
+  if (!k) { await d.prepare("INSERT OR IGNORE INTO meta (k, v) VALUES ('vapid', ?)").bind(JSON.stringify(await makeKeys())).run(); k = await getMeta(d, 'vapid'); }
   return k;
 }
 
+/* ---------- the devices ---------- */
 const PUSH_HOSTS = /(^|\.)(googleapis\.com|mozilla\.com|windows\.com|push\.apple\.com)$/;
-export async function subscribe(d, { endpoint }, url) {
+/** Called when notifications are turned on, and again each time Pace opens, because browsers change these quietly. */
+export async function subscribe(d, { endpoint, p256dh, auth, name, old }, url) {
   let u;
   try { u = new URL(endpoint); } catch { throw new Oops(400, 'Bad subscription.'); }
   if (u.protocol !== 'https:' || !PUSH_HOSTS.test(u.hostname)) throw new Oops(400, 'Unknown push service.');
+  if (!/^[\w-]{87}$/.test(p256dh ?? '') || !/^[\w-]{22}$/.test(auth ?? '')) throw new Oops(400, 'Bad subscription.');
   await setMeta(d, 'origin', url.origin);
-  await d.prepare('INSERT OR REPLACE INTO subs (endpoint, created) VALUES (?, ?)').bind(endpoint, Date.now()).run();
+  if (old && old !== endpoint) { name = (await d.prepare('SELECT name FROM devices WHERE endpoint = ?').bind(old).first())?.name ?? name; await unsubscribe(d, { endpoint: old }); }
+  await d.batch([d.prepare('DELETE FROM subs WHERE endpoint = ?').bind(endpoint),
+    d.prepare('INSERT INTO devices (endpoint, p256dh, auth, name, created) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (endpoint) DO UPDATE SET p256dh = ?2, auth = ?3, name = ?4').bind(endpoint, p256dh, auth, String(name ?? 'A device').slice(0, 60), Date.now())]);
 }
-export const unsubscribe = (d, { endpoint }) => d.prepare('DELETE FROM subs WHERE endpoint = ?').bind(String(endpoint)).run();
+export const unsubscribe = (d, { endpoint }) => d.batch(['subs', 'devices'].map((t) => d.prepare(`DELETE FROM ${t} WHERE endpoint = ?`).bind(String(endpoint))));
+export const devices = async (d) => (await d.prepare('SELECT endpoint, name, created, last, code FROM devices ORDER BY created').all()).results;
+/** The old kind of subscription has no keys yet: it gets an empty knock and fetches the words itself, until Pace is opened there once. */
+const everyone = async (d) => (await d.prepare('SELECT endpoint, p256dh, auth FROM devices UNION ALL SELECT endpoint, NULL, NULL FROM subs').all()).results;
 
-export async function vapidHeader(k, endpoint, subject) {
-  const key = await crypto.subtle.importKey('jwk', k.jwk, EC, false, ['sign']);
-  const body = `${b64(text({ typ: 'JWT', alg: 'ES256' }))}.${b64(text({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 43200, sub: subject }))}`;
-  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(body));
-  return `vapid t=${body}.${b64(sig)}, k=${k.pub}`;
-}
-
-export async function sendAll(d) {
-  const { results } = await d.prepare('SELECT endpoint FROM subs').all();
-  if (!results.length) return 0;
+/** Sends these to every device, or to one. Returns how many devices were reached. */
+export async function sendAll(d, list, only = null) {
+  const to = (await everyone(d)).filter((x) => !only || x.endpoint === only);
+  if (!to.length || !list.length) return 0;
   const k = await keys(d), subject = (await getMeta(d, 'origin')) ?? 'https://example.com';
-  const done = await Promise.all(results.map(async ({ endpoint }) => {
-    const r = await fetch(endpoint, { method: 'POST', headers: { authorization: await vapidHeader(k, endpoint, subject), ttl: '600', urgency: 'high' } }).catch(() => null);
-    if (r && (r.status === 404 || r.status === 410)) await unsubscribe(d, { endpoint });
-    return Boolean(r?.ok);
+  const reached = await Promise.all(to.map(async (x) => {
+    let code = 0;
+    for (const n of x.p256dh ? list : list.slice(0, 1)) code = await send(k, subject, x, { ...n, code: undefined });
+    if (code === 404 || code === 410) await unsubscribe(d, x);
+    else if (x.p256dh) await d.prepare('UPDATE devices SET code = ?2, last = CASE WHEN ?2 BETWEEN 200 AND 299 THEN ?3 ELSE last END WHERE endpoint = ?1').bind(x.endpoint, code, Date.now()).run();
+    return code >= 200 && code < 300;
   }));
-  return done.filter(Boolean).length;
+  return reached.filter(Boolean).length;
 }
 
 export async function addNudge(d, key, data) {
@@ -55,8 +55,14 @@ export async function addNudge(d, key, data) {
   return r.meta.changes > 0;
 }
 export async function recent(d) {
-  const { results } = await d.prepare('SELECT key, data FROM nudges WHERE at > ? ORDER BY at DESC LIMIT 4').bind(Date.now() - 180000).all();
+  const { results } = await d.prepare('SELECT key, data FROM nudges WHERE at > ? ORDER BY at DESC LIMIT 4').bind(Date.now() - 900000).all();
   return results.map((r) => ({ key: r.key, ...JSON.parse(r.data) }));
+}
+/** A test now, or a minute from now so there is time to lock the phone. */
+export async function test(d, { later, endpoint }) {
+  if (later) { await setMeta(d, 'testAt', { at: Date.now() + 40000, endpoint: endpoint ?? null }); return { later: true }; }
+  const n = { key: `test|${Date.now()}`, kind: 'test', ttl: 300, title: 'Pace', body: 'Good. I can reach you.' };
+  await addNudge(d, n.key, n); return { sent: await sendAll(d, [n], endpoint) };
 }
 
 function localNow(tz, at) {
@@ -64,71 +70,49 @@ function localNow(tz, at) {
   const p = Object.fromEntries(f.formatToParts(at).map((x) => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute };
 }
-
-/** How many times lately they had this kind of block and never began it. */
-export function dodged(events, sessions, e, date, min) {
-  const began = new Set(sessions.map((s) => `${s.eventId}|${s.date}`));
-  return expand(events.filter((x) => x.self && x.tag === e.tag && !x.let), addDays(date, -4), date).filter((o) => o.start != null && (o.date < date || o.start + o.dur <= min) && !began.has(o.key)).length;
-}
-/** Calm first. With 'mix' it gets blunter each time the same thing is dodged. */
-export function push(style, n, e) {
-  const level = style === 'blunt' ? Math.min(3, n + 1) : style === 'mix' ? Math.min(3, n) : 0, first = e.step || 'Open it. Just open it.';
-  return [e.step || 'Five minutes. Then you can quit.', `You slid past the last one. Smaller this time: ${first}`, `That's ${Math.max(2, n)} dodged. You're not tired, you're avoiding it. Five minutes.`, `${Math.max(3, n)} times now. The phone isn't more interesting, it's just closer. ${first} Now.`][level];
-}
-
-/** What should buzz between two minutes ago and now? Pure, so it can be tested. */
-export function due({ events = [], sessions = [], habits = [], marks = [], days = [], alarms = [], logs = [], nights = [], todos = [], settings = {}, date, min, at }) {
-  const out = [];
-  out.push(...ringing({ alarms, logs, settings, date, min })); // alarms ring even when nudges are off
-  if (settings.nudges === false || asleep(nights, at)) return out; // nothing but alarms while they sleep
-  const on = (late) => late >= 0 && late <= 2;
-  const started = new Set(sessions.map((s) => `${s.eventId}|${s.date}`));
-  const tomorrow = addDays(date, 1);
-  for (const o of expand(events, date, tomorrow)) {
-    const e = o.ev, base = { event: o.id, date: o.date, title: e.title };
-    if (started.has(o.key) || (e.alert === -1 && !e.self)) continue;
-    if (o.start == null) { // all day: a word the evening before
-      if (o.date === tomorrow && !(e.date < o.date && !e.repeat) && on(min - 1200)) out.push({ ...base, key: `a|${o.key}`, kind: 'heads-up', loud: Boolean(e.loud), title: `Tomorrow: ${e.title}`, body: e.tag === 'exam' ? 'Pack your bag tonight. Then sleep.' : 'All day.' });
-      continue;
-    }
-    const late = min - (o.start + diffDays(date, o.date) * 1440);
-    if (e.self && on(late) && e.alert !== -1) out.push({ ...base, key: `s|${o.key}|${o.start}`, kind: 'start', loud: Boolean(e.loud), body: push(settings.push ?? 'calm', dodged(events, sessions, e, date, min), e) });
-    const lead = e.alert ?? (e.self ? 0 : e.tag === 'exam' ? 120 : 15);
-    if (lead < 0 || (e.self && lead === 0) || !on(late + lead)) continue;
-    out.push({ ...base, key: `f|${o.key}|${o.start}`, kind: 'heads-up', loud: Boolean(e.loud), body: lead === 0 ? 'Now.' : `${clock(o.start)}. In ${length(lead)}.${e.tag === 'exam' && lead === 120 ? ' Pack your things, eat something.' : ''}` });
-  }
-  for (const h of habits) {
-    if (h.time == null || h.paused || !on(min - h.time) || (h.days?.length && !h.days.includes(dow(date)))) continue;
-    if (marks.some((m) => m.habit === h.id && m.date === date && m.n >= (h.target || 1))) continue;
-    out.push({ key: `h|${h.id}|${date}`, kind: 'habit', habit: h.id, date, title: h.name, body: h.step || 'The small version counts.' });
-  }
-  const owed = todos.filter((x) => !x.done && x.due === date), loose = owed.filter((x) => x.time == null);
-  for (const x of owed) if (x.time != null && on(min - x.time)) out.push({ key: `t|${x.id}|${date}|${x.time}`, kind: 'todo', date, title: x.text, body: 'Due now.' });
-  if (loose.length && on(min - (settings.dayStart ?? 540))) out.push({ key: `td|${date}`, kind: 'todo', date, title: loose.length === 1 ? `Due today: ${loose[0].text}` : `${loose.length} due today`, body: loose.length === 1 ? 'Start small.' : loose.slice(0, 4).map((x) => x.text).join(', ') });
-  const ask = settings.eveningAt ?? 1320, about = ask < 240 ? addDays(date, -1) : date; // asked after midnight, it is about the day that just ended
-  if (settings.evening !== false && on(min - ask) && !days.some((d) => d.id === `d-${about}` && d.mood))
-    out.push({ key: `d|${about}`, kind: 'day', date: about, title: about === date ? 'How was today?' : 'How was yesterday?', body: 'One tap. Honest is fine.' });
-  for (const s of sessions) {
-    if (s.ended || s.kept) continue;
-    if (on((at - s.started) / 60000 - 5)) out.push({ key: `five|${s.id}`, kind: 'five', event: s.eventId ?? null, date: s.date, title: "That's five.", body: `${s.title}. You can stop now. Or not.` });
-  }
-  return out;
-}
+function nowIn(tz, at) { try { return localNow(tz || 'Asia/Kolkata', at); } catch { return localNow('Asia/Kolkata', at); } }
 
 export async function tick(d, at = Date.now()) {
+  const wait = await getMeta(d, 'testAt');
+  if (wait && wait.at <= at + 20000) { await d.prepare("DELETE FROM meta WHERE k = 'testAt'").run(); if (at - wait.at < 600000) { const n = { key: `test|${at}`, kind: 'test', ttl: 600, title: 'Pace', body: 'Found you, screen off and all.' }; await addNudge(d, n.key, n); await sendAll(d, [n], wait.endpoint); } }
   const bell = await getMeta(d, 'bell');
-  if (!bell?.on && !(await d.prepare('SELECT 1 FROM subs LIMIT 1').first())) return 0;
+  if (!bell?.on && !(await everyone(d)).length) return 0;
   const { results } = await d.prepare(
-    "SELECT id, kind, data FROM items WHERE deleted = 0 AND (kind IN ('event', 'settings', 'habit', 'alarm', 'dump') OR (kind IN ('session', 'mark', 'day', 'log', 'night') AND mod > ?))").bind(at - 6 * 86400000).all();
+    "SELECT id, kind, data FROM items WHERE deleted = 0 AND (kind IN ('event', 'settings', 'habit', 'alarm', 'dump', 'goal') OR (kind IN ('session', 'mark', 'day', 'log', 'night') AND mod > ?))").bind(at - 6 * 86400000).all();
   const of = (kind) => results.filter((r) => r.kind === kind).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
-  const settings = of('settings')[0] ?? {};
-  let now;
-  try { now = localNow(settings.tz || 'Asia/Kolkata', at); } catch { now = localNow('Asia/Kolkata', at); }
-  let fresh = 0;
-  for (const n of due({ events: of('event'), sessions: of('session'), habits: of('habit'), marks: of('mark'), days: of('day'), alarms: of('alarm'), logs: of('log'), nights: of('night'), todos: of('dump'), settings, ...now, at })) if (await addNudge(d, n.key, n.kind === 'alarm' && n.loud ? (n.code = secret(), n) : n)) { fresh++; if (n.loud && bell?.on) await ringBell(d, bell, n); }
-  if (fresh) await sendAll(d);
+  const settings = of('settings')[0] ?? {}, now = nowIn(settings.tz, at), fresh = [];
+  for (const n of due({ events: of('event'), sessions: of('session'), habits: of('habit'), marks: of('mark'), days: of('day'), alarms: of('alarm'), logs: of('log'), nights: of('night'), todos: of('dump'), goals: of('goal'), settings, ...now, at })) {
+    if (n.kind === 'alarm' && n.loud) n.code = secret();
+    if (!(await addNudge(d, n.key, n))) continue;
+    fresh.push(n);
+    if (n.loud && bell?.on && { ...NOTIFY, ...settings.notify }.alarms) await ringBell(d, bell, n);
+  }
+  await sendAll(d, fresh);
   if (now.min === 240) await d.prepare('DELETE FROM nudges WHERE at < ?').bind(at - 3 * 86400000).run();
-  return fresh;
+  return fresh.length;
+}
+
+/** A button pressed on the notification itself, without opening Pace. */
+export async function act(d, { key, act: what }, at = Date.now()) {
+  const row = await d.prepare('SELECT data FROM nudges WHERE key = ? AND at > ?').bind(String(key), at - 86400000).first(), n = row && JSON.parse(row.data);
+  if (!n) throw new Oops(404, 'Too long ago.');
+  const read = async (id) => { const r = await d.prepare('SELECT kind, data, mod FROM items WHERE id = ? AND deleted = 0').bind(id).first(); return r && { ...r, data: JSON.parse(r.data) }; };
+  const write = (kind, id, data, was) => ({ kind, id, data, mod: Math.max(Date.now(), (was?.mod ?? 0) + 1) }), changes = [];
+  if (n.kind === 'todo' && n.todo) {
+    const x = await read(n.todo); if (!x || x.data.done) return;
+    if (what === 'later') changes.push(write('dump', n.todo, { ...x.data, due: addDays(n.date, 1), today: null }, x));
+    else if (what === 'done') {
+      const back = nextDue(x.data, n.date), { done, doneAt, today, ...again } = x.data;
+      changes.push(write('dump', n.todo, { ...x.data, done: true, doneAt: at }, x));
+      if (back) changes.push(write('dump', crypto.randomUUID().slice(0, 18).replace(/-/g, ''), { ...again, due: back, at, ...(again.steps ? { steps: again.steps.map((s) => ({ ...s, done: false })) } : {}) }));
+    }
+  } else if (n.kind === 'habit' && what === 'done') {
+    const h = await read(n.habit), id = `m-${n.habit}-${n.date}`; if (h) changes.push(write('mark', id, { habit: n.habit, date: n.date, n: h.data.target || 1 }, await read(id)));
+  } else if (n.kind === 'day' && ['good', 'ok', 'bad'].includes(what)) {
+    const id = `d-${n.date}`, was = await read(id); changes.push(write('day', id, { note: '', ...was?.data, date: n.date, mood: what }, was));
+  }
+  if (!changes.length) throw new Oops(400, 'Nothing to do with that.');
+  await sync(d, { since: Number.MAX_SAFE_INTEGER, changes });
 }
 
 /* ---------- the loud one ----------
@@ -175,7 +159,7 @@ export async function answerBell(d, { key, code, act }, at = Date.now()) {
   const rows = results.map((r) => ({ ...r, data: JSON.parse(r.data) })), log = rows.find((r) => r.kind === 'log'), nights = rows.filter((r) => r.kind === 'night').map((r) => ({ ...r.data, id: r.id }));
   const write = (kind, id, data) => ({ kind, id, data, mod: Math.max(Date.now(), (rows.find((r) => r.id === id)?.mod ?? 0) + 1) });
   if (act === 'off' || n.alarm !== 'wake') return void await sync(d, { since: Number.MAX_SAFE_INTEGER, changes: [write('log', `l-${n.date}`, { ...log?.data, date: n.date, answered: [...new Set([...(log?.data.answered ?? []), n.alarm])] })] });
-  let now; try { now = localNow(rows.find((r) => r.id === 'settings')?.data.tz || 'Asia/Kolkata', at); } catch { now = localNow('Asia/Kolkata', at); }
+  const now = nowIn(rows.find((r) => r.id === 'settings')?.data.tz, at);
   const w = wakeUp({ nights, log: log?.data ?? {}, at, date: n.date, min: now.min, alarm: n.alarm }), changes = [write('log', `l-${n.date}`, w.log)];
   if (w.night) { const { id, ...data } = w.night; changes.push(write('night', id, data)); }
   await sync(d, { since: Number.MAX_SAFE_INTEGER, changes });
